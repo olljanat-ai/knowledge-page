@@ -116,6 +116,10 @@ def connect(path: Path) -> sqlite3.Connection:
     return db
 
 
+def spaces(db: sqlite3.Connection) -> list[str]:
+    return [row["space"] for row in db.execute("SELECT DISTINCT space FROM document ORDER BY space")]
+
+
 def marks(values: list) -> str:
     return ",".join("?" * len(values))
 

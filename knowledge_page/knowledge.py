@@ -119,6 +119,29 @@ def merge(db: sqlite3.Connection, keep: int, drop: int) -> None:
     db.execute("DELETE FROM entity WHERE id = ?", (drop,))
 
 
+def aliases(db: sqlite3.Connection, entity_id: int) -> list[sqlite3.Row]:
+    return db.execute("SELECT key FROM alias WHERE entity_id = ? ORDER BY key", (entity_id,)).fetchall()
+
+
+def documents(db: sqlite3.Connection, entity_id: int, limit: int) -> list[sqlite3.Row]:
+    return db.execute(
+        """SELECT d.*, substr(text, 1, 300) AS chunk FROM document d JOIN doc_entity ON doc_id = d.id
+        WHERE entity_id = ? ORDER BY date DESC LIMIT ?""",
+        (entity_id, limit),
+    ).fetchall()
+
+
+def related(db: sqlite3.Connection, entity_id: int) -> list[sqlite3.Row]:
+    """Entities that share the most documents."""
+    return db.execute(
+        """SELECT e.*, count(*) AS count FROM doc_entity mine
+        JOIN doc_entity other ON other.doc_id = mine.doc_id AND other.entity_id != mine.entity_id
+        JOIN entity e ON e.id = other.entity_id
+        WHERE mine.entity_id = ? GROUP BY e.id ORDER BY count DESC, name LIMIT 30""",
+        (entity_id,),
+    ).fetchall()
+
+
 def facts(db: sqlite3.Connection, space: str, text: str) -> list[str]:
     """Earlier answers about subjects that the text mentions."""
     answers = db.execute(

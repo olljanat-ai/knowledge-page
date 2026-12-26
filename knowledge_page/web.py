@@ -81,8 +81,7 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
             if spaces is None:
                 raise HTTPException(401, "Log in", {"WWW-Authenticate": "Basic"})
             return Viewer(given.username, spaces)
-        spaces = {row["space"] for row in db.execute("SELECT DISTINCT space FROM document")}
-        return Viewer("", sorted(spaces | {source.space for source in config.source}))
+        return Viewer("", sorted({*store.spaces(db), *(source.space for source in config.source)}))
 
     User = Annotated[Viewer, Depends(viewer)]
 
@@ -185,19 +184,9 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
     @app.get("/entity/{entity_id}")
     def entity(request: Request, db: Database, user: User, entity_id: int):
         row = visible(db, user, "entity", entity_id)
-        aliases = db.execute("SELECT key FROM alias WHERE entity_id = ? ORDER BY key", (entity_id,)).fetchall()
-        docs = db.execute(
-            """SELECT d.*, substr(text, 1, 300) AS chunk FROM document d JOIN doc_entity ON doc_id = d.id
-            WHERE entity_id = ? ORDER BY date DESC LIMIT 100""",
-            (entity_id,),
-        ).fetchall()
-        related = db.execute(
-            """SELECT e.*, count(*) AS count FROM doc_entity mine
-            JOIN doc_entity other ON other.doc_id = mine.doc_id AND other.entity_id != mine.entity_id
-            JOIN entity e ON e.id = other.entity_id
-            WHERE mine.entity_id = ? GROUP BY e.id ORDER BY count DESC, name LIMIT 30""",
-            (entity_id,),
-        ).fetchall()
+        aliases = knowledge.aliases(db, entity_id)
+        docs = knowledge.documents(db, entity_id, 100)
+        related = knowledge.related(db, entity_id)
         return render(request, db, user, "entity.html", entity=row, aliases=aliases, docs=docs, related=related)
 
     @app.post("/entity/{entity_id}/page")

@@ -15,6 +15,7 @@ flowchart LR
   E & D & G & T -->|1 ingest| DB[(SQLite<br/>FTS5 + sqlite-vec)]
   DB <-->|2 embed| L[LLM via LiteLLM]
   DB <-->|3 analyse: summary, category,<br/>entities, questions| L
+  DB -->|read-only| M[MCP server for<br/>local AI tools]
   DB --> W[Web UI: ask, search,<br/>entity pages, questions]
   W -->|answers| DB
 ```
@@ -86,6 +87,7 @@ machine or an LLM.
 | Chunking | semantic-text-splitter |
 | Keyword + vector search | SQLite FTS5 + sqlite-vec |
 | Fuzzy name matching | RapidFuzz |
+| MCP server | Official MCP Python SDK |
 | Web / CLI | FastAPI, Jinja2, Pico CSS / Typer |
 
 ## Security
@@ -93,6 +95,9 @@ machine or an LLM.
 - Indexed text is untrusted. The LLM gets no tools, and its output is rendered
   without raw HTML or images under a strict Content-Security-Policy, so a
   hostile email cannot run script or leak data through the page.
+- The MCP server cannot write: SQLite refuses it. It has no login, because it runs
+  as a local process of a user who can read the database anyway. `--space` limits
+  what an AI tool sees. A server for other machines would need OAuth.
 - Cross-site POSTs and unknown Host headers are rejected.
 - The database holds everything in plain text: keep it on an encrypted disk.
 - The Teams sign-in is stored next to the database, readable by its owner only.

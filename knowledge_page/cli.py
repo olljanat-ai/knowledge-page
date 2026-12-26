@@ -98,6 +98,18 @@ def serve(
 
 
 @app.command()
+def mcp(
+    space: Annotated[
+        list[str] | None, typer.Option(help="Show only this space. Repeat for more. Default: all.")
+    ] = None,
+) -> None:
+    """Serve AI tools on this machine, read-only, over standard input and output (MCP)."""
+    from .mcp_server import create_server
+
+    create_server(load(), space).run("stdio")
+
+
+@app.command()
 def teams_login() -> None:
     """Sign in to Microsoft Teams, so that sync can read your chats."""
     from .teams import Session

@@ -95,6 +95,31 @@ can block app registration or consent. Ask before you copy work chats to a lapto
 Old `.doc`, `.ppt` and OpenDocument files are not read. Convert them first:
 `soffice --headless --convert-to docx *.doc`.
 
+## Use it from other AI tools
+
+`kp mcp` is a read-only [MCP](https://modelcontextprotocol.io) server for tools on
+the same machine, such as Claude, Cursor or VS Code. It can search, read a document
+and look up a person or topic. The tool starts it, and nothing listens on the network.
+
+```json
+{
+  "mcpServers": {
+    "knowledge": {
+      "command": "docker",
+      "args": ["compose", "--project-directory", "/path/to/knowledge-page", "exec", "-T", "web", "kp", "mcp", "--space", "work"]
+    }
+  }
+}
+```
+
+Without containers, use `uv` with
+`["run", "--directory", "/path/to/knowledge-page", "kp", "mcp", "--space", "work"]`.
+
+- What the tool reads goes to **its** LLM, often in the cloud. `--space` limits
+  it; without it, every space is visible.
+- An indexed email can hold text that tries to steer the tool. Let it ask you
+  before it sends, changes or deletes anything.
+
 ## Use it in a team
 
 1. Give each source in `knowledge.toml` a `space`, for example `team`.
