@@ -33,6 +33,7 @@ def database(config: settings.Config):
 def main() -> None:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     log.setLevel(logging.INFO)
+    logging.getLogger("instructor").setLevel(logging.CRITICAL)  # we log the same errors once
 
 
 @app.command()
@@ -54,12 +55,12 @@ def sync(
             ok = False
     llm = Client(config.llm)
     try:
-        log.info("Embedded %d chunks", pipeline.embed_pending(db, llm))
+        pipeline.embed_pending(db, llm)
     except Exception as error:
         log.error("Embedding stopped: %s", error)
         ok = False
     try:
-        log.info("Analysed %d documents", pipeline.analyse_pending(db, llm, config, limit))
+        pipeline.analyse_pending(db, llm, config, limit)
     except Exception as error:
         log.error("%s", error)
         ok = False

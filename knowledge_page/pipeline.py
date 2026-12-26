@@ -4,8 +4,9 @@ import logging
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from . import knowledge, sources
 from .config import Config, Source
@@ -26,10 +27,11 @@ Return:
 - entities: the people, organizations, projects, technologies, places and topics that
   matter in the document, at most 10. Use the full name as written. Leave out people
   known only by a first name. kind is one of: person, organization, project,
-  technology, place, topic.
+  technology, place, topic. Write each as {{"name": "...", "kind": "..."}}.
 - questions: at most 2, and only when a name, abbreviation or reference is important
   and neither the document nor the known facts explain it. subject is that name
-  exactly as written in the document. Usually this list is empty.
+  exactly as written in the document. Write each as {{"subject": "...", "question": "..."}}.
+  Usually this list is empty.
 {facts}"""
 
 
@@ -48,6 +50,14 @@ class Analysis(BaseModel):
     category: str = ""
     entities: list[Entity] = []
     questions: list[Question] = []
+
+    @field_validator("entities", mode="before")
+    @classmethod
+    def accept_names(cls, items: Any) -> Any:
+        """Small models often return only the names."""
+        if not isinstance(items, list):
+            return items
+        return [{"name": item} if isinstance(item, str) else item for item in items]
 
 
 KINDS = {"person", "organization", "project", "technology", "place", "topic"}
@@ -84,6 +94,7 @@ def embed_pending(db: sqlite3.Connection, llm: Client) -> int:
         vectors = llm.embed([row["text"] for row in rows])
         save_vectors(db, zip([row["id"] for row in rows], vectors, strict=True))
         done += len(rows)
+        log.info("Embedded %d chunks", done)
     return done
 
 
@@ -153,4 +164,5 @@ def analyse_pending(db: sqlite3.Connection, llm: Client, config: Config, limit: 
                     failures = 0
                     save_analysis(db, doc, result, config.categories)
                     done += 1
+                    log.info("Analysed %d/%d: %s", done, len(ids), doc["title"])
     return done

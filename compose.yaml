@@ -1,0 +1,35 @@
+# In knowledge.toml, use data = "/data", the /sources paths below,
+# and api_base = "http://ollama:11434".
+x-kp: &kp
+  build: .
+  image: knowledge-page
+  restart: unless-stopped
+  env_file: [{ path: .env, required: false }] # API keys, when the LLM needs them
+  volumes:
+    - ./knowledge.toml:/config/knowledge.toml:ro
+    - data:/data
+    - ${KP_SOURCES:-./sources}:/sources:ro
+
+services:
+  web:
+    <<: *kp
+    environment:
+      # Safe only because the port below is open to this machine alone.
+      # Team server: add users, then remove this line.
+      KP_ALLOW_ANONYMOUS: "true"
+    ports: ["127.0.0.1:8000:8000"]
+
+  sync:
+    <<: *kp
+    init: true
+    command: ["sh", "-c", "while true; do kp sync; sleep 3600; done"]
+
+  # Leave out when you use another LLM server: docker compose up web sync
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+
+volumes:
+  data:
+  ollama:

@@ -19,7 +19,7 @@ class Source(Strict):
 
 class LLM(Strict):
     # Passed to LiteLLM as they are: model, api_base, temperature, timeout ...
-    chat: dict[str, Any] = {"model": "ollama_chat/llama3.1", "num_ctx": 16384}
+    chat: dict[str, Any] = {"model": "ollama_chat/llama3.1", "num_ctx": 16384, "max_tokens": 2000}
     embedding: dict[str, Any] = {"model": "ollama/nomic-embed-text"}
     concurrency: int = Field(1, ge=1)
 

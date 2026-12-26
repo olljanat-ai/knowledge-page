@@ -7,8 +7,9 @@ allowed_hosts = ["localhost", "127.0.0.1"]
 
 # Any LiteLLM model and its options: https://docs.litellm.ai/docs/providers
 [llm]
+# max_tokens stops small models that repeat themselves. Reasoning models need more.
 concurrency = 1 # documents analysed in parallel
-chat = { model = "ollama_chat/llama3.1", api_base = "http://localhost:11434", num_ctx = 16384 }
+chat = { model = "ollama_chat/llama3.1", api_base = "http://localhost:11434", num_ctx = 16384, max_tokens = 2000 }
 embedding = { model = "ollama/nomic-embed-text", api_base = "http://localhost:11434" }
 
 # vLLM, LM Studio, llama.cpp or any other OpenAI-compatible server:

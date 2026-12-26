@@ -136,3 +136,8 @@ def test_broken_file_is_retried_and_does_not_stop_the_rest(db, tmp_path):
     documents(db, tmp_path, "b")
     assert db.execute("SELECT count(*) FROM document").fetchone()[0] == 1
     assert db.execute("SELECT count(*) FROM unit").fetchone()[0] == 1
+
+
+def test_entities_without_a_kind_are_accepted():
+    result = pipeline.Analysis.model_validate({"summary": "S", "entities": ["Apollo", {"name": "Ann", "kind": "person"}]})
+    assert [(e.name, e.kind) for e in result.entities] == [("Apollo", "topic"), ("Ann", "person")]
