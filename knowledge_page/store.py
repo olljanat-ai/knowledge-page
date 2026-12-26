@@ -48,6 +48,39 @@ END;
 CREATE TRIGGER IF NOT EXISTS chunk_ad AFTER DELETE ON chunk BEGIN
     INSERT INTO chunk_fts (chunk_fts, rowid, text) VALUES ('delete', old.id, old.text);
 END;
+CREATE TABLE IF NOT EXISTS entity (
+    id INTEGER PRIMARY KEY,
+    space TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    page TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS entity_space ON entity (space, kind);
+CREATE TABLE IF NOT EXISTS alias (
+    space TEXT NOT NULL,
+    key TEXT NOT NULL,
+    entity_id INTEGER NOT NULL REFERENCES entity ON DELETE CASCADE,
+    PRIMARY KEY (space, key)
+);
+CREATE INDEX IF NOT EXISTS alias_entity ON alias (entity_id);
+CREATE TABLE IF NOT EXISTS doc_entity (
+    doc_id INTEGER NOT NULL REFERENCES document ON DELETE CASCADE,
+    entity_id INTEGER NOT NULL REFERENCES entity ON DELETE CASCADE,
+    by_llm INTEGER NOT NULL,
+    PRIMARY KEY (doc_id, entity_id)
+);
+CREATE INDEX IF NOT EXISTS doc_entity_entity ON doc_entity (entity_id);
+CREATE TABLE IF NOT EXISTS question (
+    id INTEGER PRIMARY KEY,
+    space TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    text TEXT NOT NULL,
+    doc_id INTEGER REFERENCES document ON DELETE CASCADE,
+    entity_a INTEGER REFERENCES entity ON DELETE CASCADE,
+    entity_b INTEGER REFERENCES entity ON DELETE CASCADE,
+    answered INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (space, subject)
+);
 """
 
 splitter = TextSplitter(1500, overlap=150)

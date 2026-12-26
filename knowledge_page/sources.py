@@ -21,6 +21,17 @@ from pathlib import Path
 
 import git
 from markitdown import MarkItDown, StreamInfo
+from markitdown.converters import (
+    CsvConverter,
+    DocxConverter,
+    EpubConverter,
+    HtmlConverter,
+    OutlookMsgConverter,
+    PdfConverter,
+    PptxConverter,
+    XlsConverter,
+    XlsxConverter,
+)
 
 from .config import Source
 from .store import Doc
@@ -29,7 +40,6 @@ log = logging.getLogger(__name__)
 
 Unit = tuple[str, str, Callable[[str | None], Iterator[Doc]]]
 
-# Allowlist, because MarkItDown sends audio files to an online speech service.
 DOCUMENT_TYPES = {
     ".pdf", ".docx", ".pptx", ".xlsx", ".xls", ".html", ".htm", ".csv", ".epub",
     ".md", ".txt", ".rst", ".org", ".msg",
@@ -40,7 +50,15 @@ MAX_BYTES = 50_000_000
 
 @cache
 def converter() -> MarkItDown:
-    return MarkItDown(enable_plugins=False)
+    # Not the built-in set: it sends audio to an online service, and reads broken
+    # binary files as text.
+    result = MarkItDown(enable_builtins=False, enable_plugins=False)
+    for each in (
+        CsvConverter, DocxConverter, EpubConverter, HtmlConverter, OutlookMsgConverter,
+        PdfConverter, PptxConverter, XlsConverter, XlsxConverter,
+    ):  # fmt: skip
+        result.register_converter(each())
+    return result
 
 
 def to_text(data: bytes, suffix: str) -> str:

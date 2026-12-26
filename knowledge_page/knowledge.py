@@ -1,0 +1,160 @@
+"""Entities, the map between them and documents, and clarification questions."""
+
+import re
+import sqlite3
+
+from rapidfuzz import fuzz, process, utils
+
+from .store import Doc, clean, save_document
+
+
+def key(name: str) -> str:
+    return " ".join(name.casefold().split())
+
+
+def find(db: sqlite3.Connection, space: str, name: str) -> int | None:
+    row = db.execute(
+        "SELECT entity_id FROM alias WHERE space = ? AND key = ?", (space, key(name))
+    ).fetchone()
+    return row and row["entity_id"]
+
+
+def add_alias(db: sqlite3.Connection, space: str, name: str, entity_id: int) -> None:
+    db.execute("INSERT OR IGNORE INTO alias VALUES (?, ?, ?)", (space, key(name), entity_id))
+
+
+def create(db: sqlite3.Connection, space: str, kind: str, name: str) -> int:
+    lookalike = None if "@" in name else similar(db, space, kind, name)
+    entity_id = db.execute(
+        "INSERT INTO entity (space, kind, name) VALUES (?, ?, ?)", (space, kind, name)
+    ).lastrowid
+    add_alias(db, space, name, entity_id)
+    if lookalike:
+        ask_same(db, space, lookalike, entity_id)
+    return entity_id
+
+
+def similar(db: sqlite3.Connection, space: str, kind: str, name: str) -> int | None:
+    # shortcut: compares with every name of the kind, block by prefix past ~50k names
+    names = {
+        row["id"]: row["name"]
+        for row in db.execute("SELECT id, name FROM entity WHERE space = ? AND kind = ?", (space, kind))
+        # "Invoice 17" and "Invoice 18" look alike but are different things.
+        if re.findall(r"\d+", row["name"]) == re.findall(r"\d+", name)
+    }
+    match = process.extractOne(
+        name, names, scorer=fuzz.token_sort_ratio, processor=utils.default_process, score_cutoff=88
+    )
+    return match and match[2]
+
+
+def ask_same(db: sqlite3.Connection, space: str, first: int, second: int) -> None:
+    names = [
+        db.execute("SELECT name FROM entity WHERE id = ?", (entity_id,)).fetchone()["name"]
+        for entity_id in (first, second)
+    ]
+    db.execute(
+        """INSERT OR IGNORE INTO question (space, subject, text, entity_a, entity_b)
+        VALUES (?, ?, ?, ?, ?)""",
+        (space, f"same:{first}:{second}", "Are “{}” and “{}” the same?".format(*names), first, second),
+    )
+
+
+def person(db: sqlite3.Connection, space: str, name: str, address: str) -> int | None:
+    """Find or create a person. The address decides, because names are not unique."""
+    name, address = clean(name).strip(" '\""), clean(address).strip()
+    if key(name) == key(address):
+        name = ""
+    if not address:
+        return (find(db, space, name) or create(db, space, "person", name)) if name else None
+    known = find(db, space, address)
+    if known:
+        renamed = name and db.execute(
+            "UPDATE entity SET name = ? WHERE id = ? AND name = ? COLLATE NOCASE",
+            (name, known, address),
+        ).rowcount
+        # Only the first name counts: notification addresses send under many names.
+        if renamed:
+            add_alias(db, space, name, known)
+        return known
+    namesake = find(db, space, name) if name else None
+    if namesake is None:
+        entity_id = create(db, space, "person", name or address)
+    elif db.execute(
+        "SELECT 1 FROM alias WHERE entity_id = ? AND key LIKE '%@%'", (namesake,)
+    ).fetchone():
+        entity_id = create(db, space, "person", f"{name} <{address}>")
+        ask_same(db, space, namesake, entity_id)
+    else:
+        entity_id = namesake
+    add_alias(db, space, address, entity_id)
+    return entity_id
+
+
+def link(db: sqlite3.Connection, doc_id: int, entity_id: int, by_llm: bool) -> None:
+    db.execute("INSERT OR IGNORE INTO doc_entity VALUES (?, ?, ?)", (doc_id, entity_id, by_llm))
+
+
+def ingest(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
+    """Save a document and link its people."""
+    doc_id = save_document(db, space, doc)
+    if doc_id is not None:
+        db.execute("DELETE FROM doc_entity WHERE doc_id = ?", (doc_id,))
+        for name, address in doc.people:
+            if entity_id := person(db, space, name, address):
+                link(db, doc_id, entity_id, by_llm=False)
+    return doc_id
+
+
+def merge(db: sqlite3.Connection, keep: int, drop: int) -> None:
+    db.execute("UPDATE alias SET entity_id = ? WHERE entity_id = ?", (keep, drop))
+    db.execute(
+        "INSERT OR IGNORE INTO doc_entity SELECT doc_id, ?, by_llm FROM doc_entity WHERE entity_id = ?",
+        (keep, drop),
+    )
+    for column, other in (("entity_a", "entity_b"), ("entity_b", "entity_a")):
+        db.execute(
+            f"UPDATE question SET {column} = ? WHERE {column} = ? AND {other} != ?", (keep, drop, keep)
+        )
+    db.execute("DELETE FROM entity WHERE id = ?", (drop,))
+
+
+def facts(db: sqlite3.Connection, space: str, text: str) -> list[str]:
+    """Earlier answers about subjects that the text mentions."""
+    answers = db.execute(
+        "SELECT title, text FROM document WHERE space = ? AND kind = 'answer' ORDER BY id DESC", (space,)
+    )
+    return [
+        row["text"]
+        for row in answers
+        # Matches the start of a word, so that inflected forms are found.
+        if re.search(rf"\b{re.escape(row['title'])}", text, re.IGNORECASE)
+    ][:10]
+
+
+def answer(db: sqlite3.Connection, question: sqlite3.Row, text: str, user: str = "") -> None:
+    """Record the answer to an open question, or "yes" / "no" to a same-thing question."""
+    with db:
+        done = db.execute(
+            "UPDATE question SET answered = 1 WHERE id = ? AND answered = 0", (question["id"],)
+        ).rowcount
+        if not done:
+            return
+        if question["entity_a"]:
+            if text == "yes":
+                merge(db, question["entity_a"], question["entity_b"])
+            return
+        by = f"\nAnswered by: {user}" if user else ""
+        ingest(
+            db,
+            question["space"],
+            Doc(
+                uri=f"answer:{question['subject']}",
+                kind="answer",
+                title=question["subject"],
+                text=f"Question: {question['text']}\nAnswer: {text}{by}",
+            ),
+        )
+        db.execute(
+            "UPDATE document SET analyzed = 0, attempts = 0 WHERE id = ?", (question["doc_id"],)
+        )

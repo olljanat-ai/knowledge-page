@@ -31,6 +31,10 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+    "ignore:.*using the `ReadOnly` qualifier",
+    "ignore:There is no current event loop:DeprecationWarning:litellm",
+]
 
 [dependency-groups]
 dev = [

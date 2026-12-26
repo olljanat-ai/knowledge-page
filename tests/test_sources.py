@@ -4,6 +4,7 @@ from email.message import EmailMessage
 
 import docx
 import git
+import openpyxl
 import pytest
 
 from knowledge_page import config, sources
@@ -35,13 +36,20 @@ def test_documents(tmp_path):
     (tmp_path / "song.mp3").write_bytes(b"x")
     (tmp_path / ".hidden").mkdir()
     (tmp_path / ".hidden" / "a.txt").write_text("no")
+    (tmp_path / "data.csv").write_text("name,total\nAnn,7")
+    book = openpyxl.Workbook()
+    book.active["A1"] = "Budget row"
+    book.save(tmp_path / "sheet.xlsx")
+    (tmp_path / "page.html").write_text("<h1>Heading</h1><script>x()</script>")
     word = docx.Document()
     word.add_paragraph("Quarterly plan")
     word.save(tmp_path / "plan.docx")
     docs = {doc.title: doc.text for doc in read(Source(type="documents", path=tmp_path))}
-    assert docs.keys() == {"note.md", "plan.docx"}
+    assert docs.keys() == {"note.md", "plan.docx", "data.csv", "sheet.xlsx", "page.html"}
     assert docs["note.md"] == "Äiti said hi"
     assert "Quarterly plan" in docs["plan.docx"]
+    assert "Ann" in docs["data.csv"] and "Budget row" in docs["sheet.xlsx"]
+    assert docs["page.html"].strip() == "# Heading"
 
 
 def test_missing_path_is_an_error(tmp_path):
