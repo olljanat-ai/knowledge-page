@@ -1,0 +1,58 @@
+# Team server on Docker Swarm, one node or many. How to use it: docs/team-server.md
+#
+# There is one copy of each service, all on the node with the label, because the
+# database is a file on that node's disk. Do not put the volume on NFS: SQLite
+# needs a local disk.
+
+x-pinned: &pinned
+  replicas: 1
+  placement:
+    constraints: ["node.labels.knowledge == true"]
+  update_config:
+    order: stop-first
+
+x-kp: &kp
+  image: ${KP_IMAGE:?set KP_IMAGE} # no colon in these messages, docker stack misreads it
+  init: true
+  secrets:
+    - source: config
+      target: /config/knowledge.toml
+    - microsoft_client_secret
+  deploy: *pinned
+
+services:
+  caddy: # HTTPS, with a certificate from Let's Encrypt that renews itself
+    image: caddy:2
+    command: caddy reverse-proxy --from ${KP_HOST:?set KP_HOST, for example knowledge.example.com} --to web:8000
+    ports:
+      - { target: 80, published: 80, mode: host }
+      - { target: 443, published: 443, mode: host }
+    volumes:
+      - caddy:/data
+    deploy: *pinned
+
+  web:
+    <<: *kp
+    volumes:
+      - data:/data
+    deploy:
+      <<: *pinned
+      endpoint_mode: dnsrr # one copy needs no load balancer
+
+  sync:
+    <<: *kp
+    command: ["sh", "-c", "while true; do kp sync; sleep 3600; done"]
+    volumes:
+      - data:/data
+      - ${KP_SOURCES:?set KP_SOURCES, a folder on the node}:/sources:ro
+
+secrets:
+  config: # a secret, since it can hold LLM keys
+    file: ${KP_CONFIG_FILE:-../knowledge.toml}
+    name: knowledge_config_${KP_CONFIG_VERSION:-1} # Swarm cannot change a secret: raise the number
+  microsoft_client_secret:
+    external: true
+
+volumes:
+  data:
+  caddy:

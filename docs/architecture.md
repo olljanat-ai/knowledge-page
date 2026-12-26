@@ -69,7 +69,9 @@ spaces, so a private mail cannot surface on a team page.
   localhost only.
 - **Team:** the same container on a server. The first `kp user add` turns on
   login for everyone. Each source is assigned a space, and users are given
-  spaces, for example a private one plus `team`.
+  spaces, for example a private one plus `team`. With a `[microsoft]` section,
+  people sign in with Microsoft Entra instead, and their app roles are their
+  spaces. See [team-server.md](team-server.md).
 
 Run separate instances for private life and work if the two must not share a
 machine or an LLM.
@@ -88,6 +90,8 @@ machine or an LLM.
 | Keyword + vector search | SQLite FTS5 + sqlite-vec |
 | Fuzzy name matching | RapidFuzz |
 | MCP server | Official MCP Python SDK |
+| Microsoft sign-in / token checks | MSAL / PyJWT |
+| HTTPS | Caddy |
 | Web / CLI | FastAPI, Jinja2, Pico CSS / Typer |
 
 ## Security
@@ -97,7 +101,11 @@ machine or an LLM.
   hostile email cannot run script or leak data through the page.
 - The MCP server cannot write: SQLite refuses it. It has no login, because it runs
   as a local process of a user who can read the database anyway. `--space` limits
-  what an AI tool sees. A server for other machines would need OAuth.
+  what an AI tool sees.
+- On a team server, MCP is served at `/mcp` and needs an Entra access token. Its
+  signature, tenant, audience, expiry and scope are checked on every request, and
+  the app roles in it are the spaces of the caller. Browser sessions do not work there.
+- Mail marked private is dropped while it is read, before anything is stored.
 - Cross-site POSTs and unknown Host headers are rejected.
 - The database holds everything in plain text: keep it on an encrypted disk.
 - The Teams sign-in is stored next to the database, readable by its owner only.

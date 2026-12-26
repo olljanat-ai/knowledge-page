@@ -5,6 +5,13 @@ categories = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"
 # Host names the web page is opened with. Add the public name of a team server.
 allowed_hosts = ["localhost", "127.0.0.1"]
 
+# Microsoft sign-in for a team server, see docs/team-server.md
+# [microsoft]
+# tenant = "00000000-0000-0000-0000-000000000000"
+# client_id = "00000000-0000-0000-0000-000000000000"
+# client_secret_file = "/run/secrets/microsoft_client_secret"
+# public_url = "https://knowledge.example.com"
+
 # Any LiteLLM model and its options: https://docs.litellm.ai/docs/providers
 [llm]
 # max_tokens stops small models that repeat themselves. Reasoning models need more.

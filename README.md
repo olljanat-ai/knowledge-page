@@ -105,7 +105,7 @@ Old `.doc`, `.ppt` and OpenDocument files are not read. Convert them first:
 
 ## Use it from other AI tools
 
-`kp mcp` is a read-only [MCP](https://modelcontextprotocol.io) server for tools on
+For a team server, see [docs/team-server.md](docs/team-server.md). On your own machine, `kp mcp` is a read-only [MCP](https://modelcontextprotocol.io) server for tools on
 the same machine, such as Claude, Cursor or VS Code. It can search, read a document
 and look up a person or topic. The tool starts it, and nothing listens on the network.
 
@@ -129,6 +129,10 @@ Without containers, use `uv` with
   before it sends, changes or deletes anything.
 
 ## Use it in a team
+
+For Microsoft sign-in, HTTPS, Copilot and Docker Swarm, follow
+[docs/team-server.md](docs/team-server.md). The steps below are the simple
+way, with passwords and your own reverse proxy.
 
 1. Give each source in `knowledge.toml` a `space`, for example `team`.
 2. Add users. The first one turns on login for everyone.
