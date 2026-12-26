@@ -1,9 +1,9 @@
 import os
 import tomllib
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Strict(BaseModel):
@@ -11,10 +11,19 @@ class Strict(BaseModel):
 
 
 class Source(Strict):
-    type: Literal["email", "documents", "git"]
-    path: Path
+    type: Literal["email", "documents", "git", "teams"]
+    path: Path | None = None  # all but teams
     space: str = "personal"
     author: str = ""  # git only: name or address to keep, empty keeps everyone
+    tenant: str = "organizations"  # teams only
+    client_id: str = ""  # teams only: the Entra app registration
+
+    @model_validator(mode="after")
+    def check(self) -> Self:
+        needed = "client_id" if self.type == "teams" else "path"
+        if not getattr(self, needed):
+            raise ValueError(f"A source of type {self.type} needs {needed}")
+        return self
 
 
 class LLM(Strict):
@@ -30,6 +39,10 @@ class Config(Strict):
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
     llm: LLM = LLM()
     source: list[Source] = []
+
+    @property
+    def teams_cache(self) -> Path:
+        return self.data / "teams-login.json"
 
 
 def load() -> Config:

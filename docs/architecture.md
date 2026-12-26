@@ -1,7 +1,8 @@
 # Architecture
 
 One Python process, one SQLite file, any LLM. Nothing leaves the machine except
-calls to the LLM you configure; with Ollama or vLLM, nothing leaves at all.
+calls to the LLM you configure; with Ollama or vLLM, no document leaves it. A Teams
+source also calls Microsoft, to read your chats.
 
 ```mermaid
 flowchart LR
@@ -9,8 +10,9 @@ flowchart LR
     E[Email: mbox, Maildir, eml, msg, pst]
     D[Documents: pdf, docx, xlsx, pptx, md ...]
     G[Git commits]
+    T[Teams chats via Microsoft Graph]
   end
-  E & D & G -->|1 ingest| DB[(SQLite<br/>FTS5 + sqlite-vec)]
+  E & D & G & T -->|1 ingest| DB[(SQLite<br/>FTS5 + sqlite-vec)]
   DB <-->|2 embed| L[LLM via LiteLLM]
   DB <-->|3 analyse: summary, category,<br/>entities, questions| L
   DB --> W[Web UI: ask, search,<br/>entity pages, questions]
@@ -22,8 +24,8 @@ flowchart LR
 `kp sync` runs three steps. Each is incremental and resumable, so an
 interrupted run continues where it stopped.
 
-1. **Ingest** (no LLM). Each source is split into units: a file or a repository.
-   A unit whose stamp (mtime + size, or HEAD commit) is unchanged is skipped.
+1. **Ingest** (no LLM). Each source is split into units: a file, a repository or a chat.
+   A unit whose stamp (mtime + size, HEAD commit, or newest message) is unchanged is skipped.
    Text is stored, chunked and keyword-indexed. It is searchable at once.
 2. **Embed.** Every chunk without a vector gets one. Changing the embedding
    model drops the vectors, so the next sync rebuilds them.
@@ -80,6 +82,7 @@ machine or an LLM.
 | Document to text | MarkItDown |
 | Email / Outlook PST | Python `email`, `mailbox` / `readpst` |
 | Git | GitPython |
+| Teams sign-in / transcripts | MSAL / webvtt-py |
 | Chunking | semantic-text-splitter |
 | Keyword + vector search | SQLite FTS5 + sqlite-vec |
 | Fuzzy name matching | RapidFuzz |
@@ -92,6 +95,7 @@ machine or an LLM.
   hostile email cannot run script or leak data through the page.
 - Cross-site POSTs and unknown Host headers are rejected.
 - The database holds everything in plain text: keep it on an encrypted disk.
+- The Teams sign-in is stored next to the database, readable by its owner only.
 - Basic auth needs HTTPS, so put a reverse proxy in front of a team server.
 
 ## Known limits

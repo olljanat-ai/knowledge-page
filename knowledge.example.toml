@@ -16,7 +16,8 @@ embedding = { model = "ollama/embeddinggemma", api_base = "http://localhost:1143
 # chat = { model = "openai/my-model", api_base = "http://gpu-server:8000/v1", api_key = "none" }
 
 # type = "email":     .mbox, .eml, .msg, .pst or a folder of them, Maildir, Thunderbird profile
-# type = "documents": a file or a folder
+# type = "documents": a file or a folder, meeting transcripts (.vtt, .docx) too
+# type = "teams":     your own Teams chats, see README.md
 # type = "git":       a repository, or a folder of repositories
 # space decides who can see it when the instance has users.
 
@@ -35,3 +36,9 @@ type = "git"
 path = "/home/me/src"
 space = "work"
 author = "me@example.com" # leave out to index everyone's commits
+
+# [[source]]
+# type = "teams"
+# client_id = "00000000-0000-0000-0000-000000000000"
+# tenant = "example.com"
+# space = "me" # your chats are private: do not use a space that others can see

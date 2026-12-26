@@ -1,6 +1,6 @@
 # knowledge-page
 
-A self-hosted second brain. It reads your old emails, documents and Git commits,
+A self-hosted second brain. It reads your old emails, documents, Git commits, Teams chats and meeting transcripts,
 and uses any LLM, self-hosted or cloud, to turn them into something you can ask.
 
 - **Ask and search** everything at once, with links to the sources.
@@ -72,6 +72,25 @@ With a cloud model, the text of your documents is sent to that provider.
 | Outlook | Export to a `.pst` file |
 | Thunderbird | Point at the profile's `Mail` or `ImapMail` folder |
 | Other IMAP | Sync to a Maildir with `mbsync` or `offlineimap` |
+
+### Teams
+
+**Meeting transcripts:** download them from the meeting's recap in Teams as
+`.vtt` or `.docx`, and put them in a `documents` folder. Speakers in a `.vtt`
+are linked to the map. Reading them automatically needs an administrator's
+consent, so it is not built in.
+
+**Chats** (work or school account; Microsoft does not offer this for personal
+accounts, and channels need an administrator's consent):
+
+1. In the [Entra admin center](https://entra.microsoft.com), register an app.
+   Under *Authentication*, allow public client flows. Under *API permissions*,
+   add the delegated Microsoft Graph permission `Chat.Read`.
+2. Add a `teams` source with its client id to `knowledge.toml`, as in the example file.
+3. Sign in once: `kp teams-login`, or `docker compose run --rm sync kp teams-login`.
+
+`Chat.Read` needs no administrator's consent by default, but your organization
+can block app registration or consent. Ask before you copy work chats to a laptop.
 
 Old `.doc`, `.ppt` and OpenDocument files are not read. Convert them first:
 `soffice --headless --convert-to docx *.doc`.

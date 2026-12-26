@@ -17,9 +17,11 @@ from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import getaddresses, parsedate_to_datetime
 from functools import cache
+from itertools import groupby
 from pathlib import Path
 
 import git
+import webvtt
 from markitdown import MarkItDown, StreamInfo
 from markitdown.converters import (
     CsvConverter,
@@ -33,6 +35,7 @@ from markitdown.converters import (
     XlsxConverter,
 )
 
+from . import teams
 from .config import Source
 from .store import Doc
 
@@ -42,9 +45,9 @@ Unit = tuple[str, str, Callable[[str | None], Iterator[Doc]]]
 
 DOCUMENT_TYPES = {
     ".pdf", ".docx", ".pptx", ".xlsx", ".xls", ".html", ".htm", ".csv", ".epub",
-    ".md", ".txt", ".rst", ".org", ".msg",
+    ".md", ".txt", ".rst", ".org", ".msg", ".vtt",
 }  # fmt: skip
-PLAIN_TYPES = {".md", ".txt", ".rst", ".org"}
+PLAIN_TYPES = {".md", ".txt", ".rst", ".org", ".vtt"}
 MAX_BYTES = 50_000_000
 
 
@@ -93,8 +96,25 @@ def iso(when: datetime) -> str:
 # Documents
 
 
+def read_transcript(path: Path) -> tuple[str, list[str]]:
+    """The text of a WebVTT meeting transcript, one line per turn, and its speakers."""
+    captions = webvtt.from_buffer(io.StringIO(path.read_text("utf-8-sig", "replace")))
+    turns = groupby(captions, lambda caption: caption.voice or "")
+    lines = []
+    speakers = []
+    for speaker, group in turns:
+        speakers.append(speaker)
+        text = " ".join(" ".join(caption.text.split()) for caption in group)
+        lines.append(f"{speaker}: {text}" if speaker else text)
+    return "\n".join(lines), [name for name in dict.fromkeys(speakers) if name]
+
+
 def read_document(path: Path) -> Iterator[Doc]:
     date = iso(datetime.fromtimestamp(path.stat().st_mtime, UTC))
+    if path.suffix.lower() == ".vtt":
+        text, speakers = read_transcript(path)
+        yield Doc(str(path), "meeting", path.stem, text, date, [(name, "") for name in speakers])
+        return
     text = to_text(path.read_bytes(), path.suffix.lower())
     yield Doc(str(path), "document", path.name, text, date)
 
@@ -268,6 +288,8 @@ def git_units(source: Source) -> Iterator[Unit]:
         yield f"{folder}|{source.author}", head, read
 
 
-def units(source: Source) -> Iterator[Unit]:
+def units(source: Source, teams_cache: Path | None = None) -> Iterator[Unit]:
+    if source.type == "teams":
+        return teams.units(teams.Session(source, teams_cache).token)
     readers = {"email": email_units, "documents": document_units, "git": git_units}
     return readers[source.type](source)

@@ -48,10 +48,12 @@ def sync(
     db = database(config)
     ok = True
     for source in config.source:
+        name = f"{source.type} {source.path or source.space}"
         try:
-            log.info("%s %s: %d new or changed", source.type, source.path, pipeline.ingest_source(db, source))
+            changed = pipeline.ingest_source(db, source, config.teams_cache)
+            log.info("%s: %d new or changed", name, changed)
         except Exception as error:
-            log.error("%s %s: %s", source.type, source.path, error)
+            log.error("%s: %s", name, error)
             ok = False
     llm = Client(config.llm)
     try:
@@ -93,6 +95,21 @@ def serve(
     if not (allow_anonymous or is_loopback(host) or users.exist(database(config))):
         raise fail("Add a user first (kp user add), or everyone on the network can read your data")
     uvicorn.run(create_app(config), host=host, port=port)
+
+
+@app.command()
+def teams_login() -> None:
+    """Sign in to Microsoft Teams, so that sync can read your chats."""
+    from .teams import Session
+
+    config = load()
+    source = next((source for source in config.source if source.type == "teams"), None)
+    if source is None:
+        raise fail("The config has no source of type teams")
+    try:
+        typer.echo(f"Signed in as {Session(source, config.teams_cache).login(typer.echo)}")
+    except (RuntimeError, ValueError) as error:
+        raise fail(error)
 
 
 @app.command()

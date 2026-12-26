@@ -4,6 +4,7 @@ import logging
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, field_validator
@@ -63,10 +64,10 @@ class Analysis(BaseModel):
 KINDS = {"person", "organization", "project", "technology", "place", "topic"}
 
 
-def ingest_source(db: sqlite3.Connection, source: Source) -> int:
+def ingest_source(db: sqlite3.Connection, source: Source, teams_cache: Path | None = None) -> int:
     """Read the changed units of a source. Returns the number of new or changed documents."""
     changed = 0
-    for name, stamp, read in sources.units(source):
+    for name, stamp, read in sources.units(source, teams_cache):
         unit = f"{source.space}|{source.type}|{name}"
         row = db.execute("SELECT stamp FROM unit WHERE key = ?", (unit,)).fetchone()
         previous = row and row["stamp"]
