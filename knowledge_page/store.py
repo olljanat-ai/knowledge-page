@@ -1,0 +1,189 @@
+"""SQLite storage: documents, search index and spaces."""
+
+import re
+import sqlite3
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import sqlite_vec
+from semantic_text_splitter import TextSplitter
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS unit (key TEXT PRIMARY KEY, stamp TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS document (
+    id INTEGER PRIMARY KEY,
+    space TEXT NOT NULL,
+    uri TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    date TEXT,
+    text TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    category_locked INTEGER NOT NULL DEFAULT 0,
+    analyzed INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (space, uri)
+);
+CREATE INDEX IF NOT EXISTS document_pending ON document (analyzed, attempts);
+CREATE TABLE IF NOT EXISTS chunk (
+    id INTEGER PRIMARY KEY,
+    doc_id INTEGER NOT NULL REFERENCES document ON DELETE CASCADE,
+    text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chunk_doc ON chunk (doc_id);
+CREATE TABLE IF NOT EXISTS chunk_vec (
+    chunk_id INTEGER PRIMARY KEY REFERENCES chunk ON DELETE CASCADE,
+    embedding BLOB NOT NULL
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS chunk_fts USING fts5(
+    text, content='chunk', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS chunk_ai AFTER INSERT ON chunk BEGIN
+    INSERT INTO chunk_fts (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS chunk_ad AFTER DELETE ON chunk BEGIN
+    INSERT INTO chunk_fts (chunk_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+"""
+
+splitter = TextSplitter(1500, overlap=150)
+
+
+@dataclass
+class Doc:
+    uri: str
+    kind: str
+    title: str
+    text: str
+    date: str | None = None
+    people: list[tuple[str, str]] = field(default_factory=list)  # (name, address)
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # The web server may open and use a connection on different worker threads.
+    db = sqlite3.connect(path, timeout=30, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.enable_load_extension(True)
+    sqlite_vec.load(db)
+    db.enable_load_extension(False)
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("PRAGMA foreign_keys = ON")
+    db.executescript(SCHEMA)
+    return db
+
+
+def marks(values: list) -> str:
+    return ",".join("?" * len(values))
+
+
+def clean(text: str) -> str:
+    """Drop what SQLite cannot store: NULs and lone surrogates from broken mail."""
+    return text.replace("\x00", "").encode("utf-8", "replace").decode()
+
+
+def save_document(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
+    """Insert or update a document. Returns its id, or None if it is unchanged."""
+    title, text = clean(doc.title).strip() or "(untitled)", clean(doc.text)
+    old = db.execute(
+        "SELECT id, title, text FROM document WHERE space = ? AND uri = ?", (space, doc.uri)
+    ).fetchone()
+    if old and (old["title"], old["text"]) == (title, text):
+        return None
+    doc_id = db.execute(
+        """INSERT INTO document (space, uri, kind, title, date, text) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (space, uri) DO UPDATE SET title = excluded.title, date = excluded.date,
+            text = excluded.text, analyzed = 0, attempts = 0
+        RETURNING id""",
+        (space, clean(doc.uri), doc.kind, title, doc.date, text),
+    ).fetchone()[0]
+    db.execute("DELETE FROM chunk WHERE doc_id = ?", (doc_id,))
+    db.executemany(
+        "INSERT INTO chunk (doc_id, text) VALUES (?, ?)",
+        [(doc_id, f"{title}\n{part}") for part in splitter.chunks(text) or [""]],
+    )
+    return doc_id
+
+
+def forget(db: sqlite3.Connection, prefix: str, space: str | None = None) -> int:
+    """Delete documents by URI prefix, and let their sources be read again."""
+    with db:
+        db.execute("DELETE FROM unit")
+        return db.execute(
+            "DELETE FROM document WHERE substr(uri, 1, ?) = ? AND space = coalesce(?, space)",
+            (len(prefix), prefix, space),
+        ).rowcount
+
+
+def pending_chunks(db: sqlite3.Connection, model: str, limit: int) -> list[sqlite3.Row]:
+    """Chunks to embed. A new embedding model invalidates every stored vector."""
+    row = db.execute("SELECT value FROM meta WHERE key = 'embedding_model'").fetchone()
+    if row is None or row["value"] != model:
+        with db:
+            db.execute("DELETE FROM chunk_vec")
+            db.execute("INSERT OR REPLACE INTO meta VALUES ('embedding_model', ?)", (model,))
+    return db.execute(
+        """SELECT id, text FROM chunk
+        WHERE id NOT IN (SELECT chunk_id FROM chunk_vec) ORDER BY id LIMIT ?""",
+        (limit,),
+    ).fetchall()
+
+
+def save_vectors(db: sqlite3.Connection, vectors: Iterable[tuple[int, list[float]]]) -> None:
+    with db:
+        # OR IGNORE + SELECT: the chunk may have been replaced while it was being embedded.
+        db.executemany(
+            "INSERT OR IGNORE INTO chunk_vec SELECT id, ? FROM chunk WHERE id = ?",
+            [(sqlite_vec.serialize_float32(vector), chunk_id) for chunk_id, vector in vectors],
+        )
+
+
+def search(
+    db: sqlite3.Connection,
+    spaces: list[str],
+    query: str,
+    vector: list[float] | None = None,
+    model: str = "",
+    category: str = "",
+    limit: int = 20,
+) -> list[sqlite3.Row]:
+    """Best chunks by reciprocal rank fusion of keyword and vector search."""
+    where = f"d.space IN ({marks(spaces)}) AND (? = '' OR d.category = ?)"
+    scope = [*spaces, category, category]
+    rankings = []
+    # Prefix match, so that inflected words are found too.
+    if words := re.findall(r"\w+", query):
+        rankings.append(
+            db.execute(
+                f"""SELECT c.id FROM chunk_fts f JOIN chunk c ON c.id = f.rowid
+                JOIN document d ON d.id = c.doc_id
+                WHERE chunk_fts MATCH ? AND {where} ORDER BY bm25(chunk_fts) LIMIT 50""",
+                (" OR ".join(f'"{word}"*' for word in words), *scope),
+            ).fetchall()
+        )
+    # shortcut: scans every vector in scope, use a vector index past ~500k chunks
+    stored = db.execute("SELECT value FROM meta WHERE key = 'embedding_model'").fetchone()
+    if vector and stored and stored["value"] == model:
+        rankings.append(
+            db.execute(
+                f"""SELECT c.id FROM chunk_vec v JOIN chunk c ON c.id = v.chunk_id
+                JOIN document d ON d.id = c.doc_id WHERE {where}
+                ORDER BY vec_distance_cosine(v.embedding, ?) LIMIT 50""",
+                (*scope, sqlite_vec.serialize_float32(vector)),
+            ).fetchall()
+        )
+    scores: dict[int, float] = defaultdict(float)
+    for ranking in rankings:
+        for rank, row in enumerate(ranking):
+            scores[row["id"]] += 1 / (60 + rank)
+    best = sorted(scores, key=scores.__getitem__, reverse=True)[:limit]
+    rows = db.execute(
+        f"""SELECT c.id AS chunk_id, c.text AS chunk, d.* FROM chunk c
+        JOIN document d ON d.id = c.doc_id WHERE c.id IN ({marks(best)})""",
+        best,
+    ).fetchall()
+    return sorted(rows, key=lambda row: best.index(row["chunk_id"]))
