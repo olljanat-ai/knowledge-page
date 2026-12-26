@@ -10,6 +10,8 @@ from . import store, users
 app = typer.Typer(no_args_is_help=True, help="Self-hosted second brain.", pretty_exceptions_enable=False)
 user_app = typer.Typer(no_args_is_help=True, help="Manage team logins.")
 app.add_typer(user_app, name="user")
+key_app = typer.Typer(no_args_is_help=True, help="Manage the API keys of kp mcp-http.")
+app.add_typer(key_app, name="key")
 log = logging.getLogger("knowledge_page")
 
 
@@ -110,6 +112,19 @@ def mcp(
 
 
 @app.command()
+def mcp_http(host: str = "127.0.0.1", port: int = 8001) -> None:
+    """Serve MCP over HTTP with API keys, to try a cloud agent through a tunnel."""
+    import uvicorn
+
+    from . import api_keys
+
+    config = load()
+    if config.microsoft:
+        raise fail("This server uses Microsoft sign-in: kp serve has MCP at /mcp")
+    uvicorn.run(api_keys.create_app(config), host=host, port=port)
+
+
+@app.command()
 def teams_login() -> None:
     """Sign in to Microsoft Teams, so that sync can read your chats."""
     from .teams import Session
@@ -157,3 +172,23 @@ def user_remove(name: str) -> None:
         users.remove(database(load()), name)
     except ValueError as error:
         raise fail(error)
+
+
+@key_app.command("add")
+def key_add(
+    name: str,
+    space: Annotated[list[str], typer.Option(help="A space the key opens. Repeat for more.")],
+) -> None:
+    """Create an API key, or replace the one with this name. It is shown once."""
+    from . import api_keys
+
+    typer.echo(api_keys.add(database(load()), name, space))
+
+
+@key_app.command("remove")
+def key_remove(name: str) -> None:
+    """Remove an API key. It stops working at once."""
+    from . import api_keys
+
+    if not api_keys.remove(database(load()), name):
+        raise fail(f"No key {name}")

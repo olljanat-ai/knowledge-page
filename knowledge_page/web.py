@@ -17,7 +17,6 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 from markupsafe import Markup
-from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -25,7 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import assistant, knowledge, microsoft, store, users
 from .config import Config
 from .llm import Client
-from .mcp_server import create_server
+from .mcp_server import caller_spaces, create_server
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
@@ -58,7 +57,7 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
     hosts = config.allowed_hosts + ([urlsplit(entra.public_url).hostname] if entra else [])
     mcp_server = entra and create_server(
         config,
-        lambda _: get_access_token().claims.get("roles", []),
+        caller_spaces,
         llm,
         auth=microsoft.mcp_auth(entra),
         token_verifier=microsoft.Verifier(entra),

@@ -76,6 +76,9 @@ docker service logs -f knowledge_sync
 
 ## 4. Connect AI tools
 
+To try Copilot before you have an Entra app, use an API key: see the
+[README](../README.md#try-it-with-copilot-without-an-entra-app).
+
 The address is `https://knowledge.example.com/mcp`. Each person signs in and sees
 only their own spaces. It is read-only.
 

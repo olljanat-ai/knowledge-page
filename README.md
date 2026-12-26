@@ -123,6 +123,34 @@ and look up a person or topic. The tool starts it, and nothing listens on the ne
 Without containers, use `uv` with
 `["run", "--directory", "/path/to/knowledge-page", "kp", "mcp", "--space", "work"]`.
 
+### Try it with Copilot, without an Entra app
+
+Copilot Studio can also connect with an API key. This is meant for development: a
+key is not a person, so everyone who uses the agent sees the same spaces.
+
+1. Create a key for the space that Copilot may read. It is shown once.
+   ```sh
+   docker compose exec web kp key add copilot --space demo
+   ```
+2. Start the MCP server. It has its own port with nothing else on it.
+   ```sh
+   docker compose run --rm -p 127.0.0.1:8001:8001 web kp mcp-http --host 0.0.0.0
+   ```
+3. Give it an HTTPS address, for example with
+   [Dev Tunnels](https://learn.microsoft.com/azure/developer/dev-tunnels/):
+   ```sh
+   devtunnel host -p 8001 --allow-anonymous
+   ```
+   Anonymous is for the tunnel only; the key is still needed. **Never open a tunnel
+   to port 8000**: the personal web page has no login.
+4. In Copilot Studio, add a *Model Context Protocol* tool with the tunnel address
+   followed by `/mcp`. Choose *API key*, type *Header*, name `X-API-Key`.
+
+Stop the tunnel when you are done, and remove the key with `kp key remove copilot`.
+Without containers, leave out `docker compose ...` and run `uv run kp ...`.
+
+### Before you connect an AI tool
+
 - What the tool reads goes to **its** LLM, often in the cloud. `--space` limits
   it; without it, every space is visible.
 - An indexed email can hold text that tries to steer the tool. Let it ask you

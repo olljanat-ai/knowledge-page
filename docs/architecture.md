@@ -102,6 +102,9 @@ machine or an LLM.
 - The MCP server cannot write: SQLite refuses it. It has no login, because it runs
   as a local process of a user who can read the database anyway. `--space` limits
   what an AI tool sees.
+- `kp mcp-http` serves MCP with API keys for development. It is a separate server
+  without the web page, each key opens only the spaces it was made for, only hashes
+  of keys are stored, and it does not start when Microsoft sign-in is set up.
 - On a team server, MCP is served at `/mcp` and needs an Entra access token. Its
   signature, tenant, audience, expiry and scope are checked on every request, and
   the app roles in it are the spaces of the caller. Browser sessions do not work there.
