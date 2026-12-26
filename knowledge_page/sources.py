@@ -10,6 +10,7 @@ import hashlib
 import io
 import logging
 import mailbox
+import struct
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterator
@@ -21,6 +22,7 @@ from itertools import groupby
 from pathlib import Path
 
 import git
+import olefile
 import webvtt
 from markitdown import MarkItDown, StreamInfo
 from markitdown.converters import (
@@ -93,6 +95,17 @@ def iso(when: datetime) -> str:
     return (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(UTC).isoformat()
 
 
+def msg_is_private(data: bytes) -> bool:
+    """Whether an Outlook .msg file is marked Personal (1) or Private (2)."""
+    with olefile.OleFileIO(io.BytesIO(data)) as msg:
+        # A 32 byte header, then 16 bytes for each property: tag, flags, value.
+        properties = msg.openstream("__properties_version1.0").read()[32:]
+    return any(
+        tag == 0x00360003 and value in (1, 2)
+        for tag, _, value, _ in struct.iter_unpack("<IIII", properties[: len(properties) // 16 * 16])
+    )
+
+
 # Documents
 
 
@@ -115,8 +128,11 @@ def read_document(path: Path) -> Iterator[Doc]:
         text, speakers = read_transcript(path)
         yield Doc(str(path), "meeting", path.stem, text, date, [(name, "") for name in speakers])
         return
-    text = to_text(path.read_bytes(), path.suffix.lower())
-    yield Doc(str(path), "document", path.name, text, date)
+    data = path.read_bytes()
+    if path.suffix.lower() == ".msg" and msg_is_private(data):
+        yield Doc(str(path), "document", path.name, "", private=True)
+        return
+    yield Doc(str(path), "document", path.name, to_text(data, path.suffix.lower()), date)
 
 
 def document_units(source: Source) -> Iterator[Unit]:
@@ -147,6 +163,8 @@ def attachment_text(part: EmailMessage) -> str:
     if suffix not in DOCUMENT_TYPES or not data or len(data) > MAX_BYTES:
         return f"Attachment: {name}" if name else ""
     try:
+        if suffix == ".msg" and msg_is_private(data):
+            return "Attachment: private message"
         return f"Attachment: {name}\n{to_text(data, suffix)}"
     except Exception as error:
         log.warning("Unreadable attachment %s: %s", name, error)
@@ -167,6 +185,8 @@ def parse_message(raw: bytes) -> Doc:
     except (ValueError, OverflowError):
         date = None
     message_id = header("Message-ID").strip() or hashlib.sha256(raw).hexdigest()
+    if header("Sensitivity").strip().casefold() in ("private", "personal"):
+        return Doc(f"mid:{message_id}", "email", "", "", private=True)
     body = message.get_body(("plain", "html"))
     shown = [f"{name}: {header(name)}" for name in ("From", "To", "Cc", "Date") if header(name)]
     parts = ["\n".join(shown), part_text(body) if body else ""]
@@ -177,9 +197,11 @@ def parse_message(raw: bytes) -> Doc:
         title=header("Subject"),
         text="\n\n".join(part for part in parts if part),
         date=date,
+        # One header at a time: getaddresses drops everybody when one is empty or malformed.
         people=[
             person
-            for person in getaddresses([header(name) for name in ("From", "To", "Cc")])
+            for name in ("From", "To", "Cc")
+            for person in getaddresses([header(name)])
             if any(person)
         ],
     )
@@ -205,10 +227,16 @@ def read_mbox(path: Path) -> Iterator[Doc]:
 
 def read_pst(path: Path) -> Iterator[Doc]:
     with tempfile.TemporaryDirectory() as folder:
-        command = ["readpst", "-q", "-e", "-t", "e", "-o", folder, str(path.resolve())]
+        # The .eml files lack the private mark, so -m writes a .msg file next to each.
+        command = ["readpst", "-q", "-m", "-t", "e", "-o", folder, str(path.resolve())]
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
         for file in files(Path(folder)):
-            yield from parse_or_skip(file.read_bytes(), path)
+            if file.suffix != ".eml":
+                continue
+            for doc in parse_or_skip(file.read_bytes(), path):
+                # Fails when the .msg file is missing: better no mail than a private one.
+                doc.private = doc.private or msg_is_private(file.with_suffix(".msg").read_bytes())
+                yield doc
 
 
 def read_message(path: Path) -> Iterator[Doc]:
@@ -233,7 +261,8 @@ def email_units(source: Source) -> Iterator[Unit]:
             read = read_mbox
         else:
             continue
-        yield str(path), stamp(path), lambda _, path=path, read=read: read(path)
+        # The suffix has all mail read again after a change here that must reach stored mail.
+        yield str(path), f"{stamp(path)}-v2", lambda _, path=path, read=read: read(path)
 
 
 # Git

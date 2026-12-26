@@ -82,6 +82,13 @@ def test_maildir_and_html_mail(tmp_path):
     assert "Rich **text**" in doc.text
 
 
+def test_sender_is_kept_when_other_headers_are_missing_or_broken(tmp_path):
+    for name, more in (("a", ""), ("b", "To: broken <a@b@c>, <\n")):
+        (tmp_path / f"{name}.eml").write_text(f"From: Ann Lee <ann@example.com>\n{more}\nHi")
+    for doc in read(Source(type="email", path=tmp_path)):
+        assert ("Ann Lee", "ann@example.com") in doc.people
+
+
 def test_malformed_mail_is_read(tmp_path):
     (tmp_path / "bad.eml").write_bytes(
         b"Subject: Old\nDate: nonsense\nContent-Type: text/plain; charset=no-such\n\ncaf\xe9"

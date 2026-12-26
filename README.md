@@ -73,6 +73,14 @@ With a cloud model, the text of your documents is sent to that provider.
 | Thunderbird | Point at the profile's `Mail` or `ImapMail` folder |
 | Other IMAP | Sync to a Maildir with `mbsync` or `offlineimap` |
 
+### Private mail is left out
+
+Mail whose sensitivity is *Private* or *Personal* in Outlook is never stored, in
+any mail format. It is removed at the next sync if an older version stored it.
+*Confidential* mail is kept. The mark is the only thing that counts: a normal
+reply that quotes a private mail is indexed, and so is mail that only has the
+word "private" in its subject.
+
 ### Teams
 
 **Meeting transcripts:** download them from the meeting's recap in Teams as

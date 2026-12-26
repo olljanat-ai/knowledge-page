@@ -5,7 +5,7 @@ import sqlite3
 
 from rapidfuzz import fuzz, process, utils
 
-from .store import Doc, clean, save_document
+from .store import Doc, clean, delete, save_document
 
 
 def key(name: str) -> str:
@@ -96,7 +96,11 @@ def link(db: sqlite3.Connection, doc_id: int, entity_id: int, by_llm: bool) -> N
 
 
 def ingest(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
-    """Save a document and link its people."""
+    """Save a document and link its people. A private one is removed if it was stored before."""
+    if doc.private:
+        rows = db.execute("SELECT id FROM document WHERE space = ? AND uri = ?", (space, clean(doc.uri)))
+        delete(db, [row["id"] for row in rows.fetchall()])
+        return None
     doc_id = save_document(db, space, doc)
     if doc_id is not None:
         db.execute("DELETE FROM doc_entity WHERE doc_id = ?", (doc_id,))

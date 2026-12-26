@@ -100,6 +100,7 @@ class Doc:
     text: str
     date: str | None = None
     people: list[tuple[str, str]] = field(default_factory=list)  # (name, address)
+    private: bool = False  # marked so by its sender: never stored
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -152,14 +153,32 @@ def save_document(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
     return doc_id
 
 
+def delete(db: sqlite3.Connection, doc_ids: list[int]) -> None:
+    """Delete documents, and what was written or learned from them."""
+    for doc_id in doc_ids:
+        entity_ids = [
+            row["entity_id"]
+            for row in db.execute("SELECT entity_id FROM doc_entity WHERE doc_id = ?", (doc_id,))
+        ]
+        db.execute("DELETE FROM document WHERE id = ?", (doc_id,))
+        for entity_id in entity_ids:
+            db.execute("UPDATE entity SET page = '' WHERE id = ?", (entity_id,))
+            db.execute(
+                "DELETE FROM entity WHERE id = ? AND id NOT IN (SELECT entity_id FROM doc_entity)",
+                (entity_id,),
+            )
+
+
 def forget(db: sqlite3.Connection, prefix: str, space: str | None = None) -> int:
     """Delete documents by URI prefix, and let their sources be read again."""
     with db:
         db.execute("DELETE FROM unit")
-        return db.execute(
-            "DELETE FROM document WHERE substr(uri, 1, ?) = ? AND space = coalesce(?, space)",
+        rows = db.execute(
+            "SELECT id FROM document WHERE substr(uri, 1, ?) = ? AND space = coalesce(?, space)",
             (len(prefix), prefix, space),
-        ).rowcount
+        ).fetchall()
+        delete(db, [row["id"] for row in rows])
+    return len(rows)
 
 
 def pending_chunks(db: sqlite3.Connection, model: str, limit: int) -> list[sqlite3.Row]:
