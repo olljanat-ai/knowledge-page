@@ -12,6 +12,19 @@ and uses any LLM, self-hosted or cloud, to turn them into something you can ask.
 
 How it works: [docs/architecture.md](docs/architecture.md).
 
+## Try it with example data
+
+With [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) installed:
+
+```sh
+ollama pull ministral-3:3b && ollama pull embeddinggemma
+export KP_CONFIG=examples/knowledge.toml
+uv run kp sync && uv run kp serve
+```
+
+Then open http://localhost:8000 and ask "When does Apollo go live, and what is still
+missing?". All people and companies in `examples/` are fictional.
+
 ## Run in containers
 
 ```sh

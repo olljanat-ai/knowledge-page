@@ -1,0 +1,120 @@
+From example@example.com Mon May  5 09:00:00 2025
+From: Ann Lee <ann@example.com>
+To: Bob Ray <bob@example.com>
+Subject: Apollo go-live moved
+Date: Mon, 05 May 2025 09:00:00 +0300
+Message-ID: <example-1@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hi Bob,
+
+the Apollo go-live moves from 12 May to 2 June 2025, because the PostgreSQL migration
+failed in testing. It stops with a timeout on the invoice table. Can you fix it this week?
+
+Ann
+
+From example@example.com Mon May  5 09:00:00 2025
+From: Ann Lee <ann.lee@home.example>
+To: Bob Ray <bob@example.com>
+Subject: Apollo: KRT approval
+Date: Wed, 07 May 2025 18:30:00 +0300
+Message-ID: <example-2@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Writing from home. We still need the KRT approval for Apollo before the go-live.
+Carla Diaz at Contoso handles it.
+
+Ann
+
+From example@example.com Mon May  5 09:00:00 2025
+From: Bob Ray <bob@example.com>
+To: Ann Lee <ann@example.com>
+Subject: RE: Apollo go-live moved
+Date: Fri, 09 May 2025 15:10:00 +0300
+Message-ID: <example-3@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+The timeout is fixed. The migration now copies invoices in batches of 10 000 rows, and a
+full test run took 40 minutes. I wrote the steps down in the migration runbook.
+
+Bob
+
+From example@example.com Mon May  5 09:00:00 2025
+From: Fabrikam Hosting <billing@fabrikam.example>
+To: Ann Lee <ann@example.com>
+Subject: Invoice 4711 for May
+Date: Thu, 15 May 2025 08:00:00 +0000
+Message-ID: <example-4@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Invoice 4711
+Kubernetes hosting for Apollo, May 2025: 1240.00 EUR
+Due date: 14 June 2025
+
+From example@example.com Mon May  5 09:00:00 2025
+From: Liisa Korhonen <liisa@example.com>
+To: Bob Ray <bob@example.com>
+Subject: Palomuurin vaihto Tampereella
+Date: Tue, 20 May 2025 10:00:00 +0300
+Message-ID: <example-5@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hei Bob,
+
+Tampereen toimiston palomuuri vaihdetaan 27.5.2025 klo 18. VPN-yhteys on poikki noin tunnin.
+Apollon testipalvelimet siirtyvät samalla uuteen verkkoon.
+
+Liisa
+
+From example@example.com Mon May  5 09:00:00 2025
+From: Carla Diaz <carla@contoso.example>
+To: Ann Lee <ann@example.com>
+Subject: User training for Apollo
+Date: Wed, 21 May 2025 13:45:00 +0200
+Message-ID: <example-6@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hello Ann,
+
+we have booked the user training for 26 to 28 May, for 35 people in two groups.
+The KRT board meets on 27 May, so I expect the approval on the same day.
+
+Carla
+
+From example@example.com Mon May  5 09:00:00 2025
+From: Ann Lee <ann@example.com>
+To: Bob Ray <bob@example.com>
+Subject: Something personal
+Date: Thu, 22 May 2025 08:00:00 +0300
+Message-ID: <example-7@example.com>
+Sensitivity: Private
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+This mail is marked private, so it must never show up in the knowledge base.
+
+From example@example.com Mon May  5 09:00:00 2025
+From: Deals <news@newsletter.example>
+To: Bob Ray <bob@example.com>
+Subject: Mega sale this weekend
+Date: Fri, 23 May 2025 06:00:00 +0000
+Message-ID: <example-8@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+This sender is filtered out in examples/knowledge.toml.
+

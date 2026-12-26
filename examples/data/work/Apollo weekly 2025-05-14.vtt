@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:01.000 --> 00:00:05.000
+<v Ann Lee>Welcome to the Apollo weekly. Bob, how is the migration?</v>
+
+00:00:05.000 --> 00:00:12.000
+<v Bob Ray>The timeout is fixed. A full test run took 40 minutes.</v>
+
+00:00:12.000 --> 00:00:19.000
+<v Carla Diaz>Good. Contoso needs the user training before 2 June.</v>
+
+00:00:19.000 --> 00:00:25.000
+<v Ann Lee>Then we decide today: go-live stays on 2 June, if KRT approves.</v>

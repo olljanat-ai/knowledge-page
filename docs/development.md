@@ -13,58 +13,42 @@ uv run pytest
 
 The tests need no LLM, no GPU, no network and no accounts.
 
-## Run it with demo data
+## Run it with the example data
 
-Use demo data, not your own mail. `data/`, `sources/`, `knowledge.toml` and `.env` are in
-`.gitignore`; never commit them.
-
-```sh
-mkdir -p data/demo
-printf '# Apollo\nApollo replaces the old invoicing system. Ann Lee leads it.\n' > data/demo/apollo.md
-```
-
-`knowledge.toml`:
-
-```toml
-data = "data"
-
-[llm]
-chat = { model = "ollama_chat/ministral-3:3b", num_ctx = 16384, max_tokens = 2000 }
-embedding = { model = "ollama/embeddinggemma" }
-
-[[source]]
-type = "documents"
-path = "data/demo"
-space = "demo"
-
-[[source]]
-type = "git" # this repository
-path = "."
-space = "demo"
-```
+`examples/` has a small fictional archive: work mail, documents, a meeting transcript and
+private notes. It shows two spaces, categories, a mail in Finnish, a question about two
+addresses of one person, and mail that is left out (one private, one by a filter).
 
 ```sh
 ollama pull ministral-3:3b && ollama pull embeddinggemma
-uv run kp sync --limit 5   # analyse only 5 documents
-uv run kp serve            # http://localhost:8000
+export KP_CONFIG=examples/knowledge.toml
+uv run kp sync    # 12 documents, one LLM call each
+uv run kp serve   # http://localhost:8000
 ```
+
+Good first questions: "When does Apollo go live, and what is still missing?", "How do I run
+the migration?" and "When is the firewall in Tampere replaced?" (the answer is in Finnish mail).
+To see commits too, add this repository as a source of type `git` with `path = "."`.
+
+Do not develop with your own mail. `data/`, `sources/`, `knowledge.toml` and `.env` are in
+`.gitignore`; never commit them.
 
 Without an LLM, `kp sync` reports errors, but files are still read, and the page and
 keyword search work. That is enough for most work on the page and the sources.
 
-Python changes need a restart of `kp serve`. To start over, delete `data/knowledge.db*`.
+Python changes need a restart of `kp serve`. To start over, delete `data/example/`.
 
 ## Try the MCP server
 
 ```sh
 npx @modelcontextprotocol/inspector --cli uv run kp mcp --method tools/list
-npx @modelcontextprotocol/inspector --cli uv run kp mcp --method tools/call --tool-name search --tool-arg query=invoicing
+npx @modelcontextprotocol/inspector --cli uv run kp mcp --method tools/call --tool-name search --tool-arg query=migration
 ```
 
 For Copilot, with an API key and a tunnel instead of an Entra app:
 
 ```sh
-uv run kp key add copilot --space demo
+uv run kp key add copilot --space work
 uv run kp mcp-http                         # port 8001, MCP only
 devtunnel host -p 8001 --allow-anonymous   # never port 8000: it has no login
 ```

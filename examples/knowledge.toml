@@ -1,0 +1,26 @@
+# Fictional data that shows what the tool does. Run it from the root of the repository:
+#   KP_CONFIG=examples/knowledge.toml uv run kp sync
+#   KP_CONFIG=examples/knowledge.toml uv run kp serve
+
+data = "data/example"
+categories = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
+
+[llm]
+chat = { model = "ollama_chat/ministral-3:3b", num_ctx = 16384, max_tokens = 2000 }
+embedding = { model = "ollama/embeddinggemma" }
+
+[[source]]
+type = "email" # mail.mbox also has a private mail and a newsletter, which are left out
+path = "examples/data/work/mail.mbox"
+space = "work"
+exclude_sender = ['@newsletter\.']
+
+[[source]]
+type = "documents"
+path = "examples/data/work"
+space = "work"
+
+[[source]]
+type = "documents"
+path = "examples/data/home"
+space = "personal"
