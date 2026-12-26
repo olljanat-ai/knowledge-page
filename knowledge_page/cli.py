@@ -1,0 +1,126 @@
+import ipaddress
+import logging
+from typing import Annotated
+
+import typer
+
+from . import config as settings
+from . import store, users
+
+app = typer.Typer(no_args_is_help=True, help="Self-hosted second brain.", pretty_exceptions_enable=False)
+user_app = typer.Typer(no_args_is_help=True, help="Manage team logins.")
+app.add_typer(user_app, name="user")
+log = logging.getLogger("knowledge_page")
+
+
+def fail(message: object) -> typer.Exit:
+    typer.echo(f"Error: {message}", err=True)
+    return typer.Exit(1)
+
+
+def load() -> settings.Config:
+    try:
+        return settings.load()
+    except (OSError, ValueError) as error:
+        raise fail(error)
+
+
+def database(config: settings.Config):
+    return store.connect(config.data / "knowledge.db")
+
+
+@app.callback()
+def main() -> None:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    log.setLevel(logging.INFO)
+
+
+@app.command()
+def sync(
+    limit: Annotated[int | None, typer.Option(min=0, help="Analyse at most this many documents.")] = None,
+) -> None:
+    """Read new data, then embed and analyse it."""
+    from . import pipeline
+    from .llm import Client
+
+    config = load()
+    db = database(config)
+    ok = True
+    for source in config.source:
+        try:
+            log.info("%s %s: %d new or changed", source.type, source.path, pipeline.ingest_source(db, source))
+        except Exception as error:
+            log.error("%s %s: %s", source.type, source.path, error)
+            ok = False
+    llm = Client(config.llm)
+    try:
+        log.info("Embedded %d chunks", pipeline.embed_pending(db, llm))
+    except Exception as error:
+        log.error("Embedding stopped: %s", error)
+        ok = False
+    try:
+        log.info("Analysed %d documents", pipeline.analyse_pending(db, llm, config, limit))
+    except Exception as error:
+        log.error("%s", error)
+        ok = False
+    if not ok:
+        raise typer.Exit(1)
+
+
+def is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+@app.command()
+def serve(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    allow_anonymous: Annotated[
+        bool,
+        typer.Option(envvar="KP_ALLOW_ANONYMOUS", help="Serve other machines without a login."),
+    ] = False,
+) -> None:
+    """Start the web page."""
+    import uvicorn
+
+    from .web import create_app
+
+    config = load()
+    if not (allow_anonymous or is_loopback(host) or users.exist(database(config))):
+        raise fail("Add a user first (kp user add), or everyone on the network can read your data")
+    uvicorn.run(create_app(config), host=host, port=port)
+
+
+@app.command()
+def forget(uri_prefix: str, space: Annotated[str | None, typer.Option()] = None) -> None:
+    """Delete documents by the start of their URI. Remove their source from the config first."""
+    if not uri_prefix:
+        raise fail("The URI prefix is empty")
+    typer.echo(f"Deleted {store.forget(database(load()), uri_prefix, space)} documents")
+
+
+@user_app.command("add")
+def user_add(
+    name: str,
+    space: Annotated[list[str], typer.Option(help="A space the user may see. Repeat for more.")],
+    password: Annotated[str, typer.Option(prompt=True, confirmation_prompt=True, hide_input=True)],
+) -> None:
+    """Add a user, or change the password and spaces of an existing one."""
+    if not name or ":" in name:
+        raise fail("The name must not be empty or contain a colon")
+    if len(password) < 12:
+        raise fail("The password must have at least 12 characters")
+    users.save(database(load()), name, password, space)
+    typer.echo(f"{name} can log in and sees: {', '.join(space)}")
+
+
+@user_app.command("remove")
+def user_remove(name: str) -> None:
+    """Remove a user."""
+    try:
+        users.remove(database(load()), name)
+    except ValueError as error:
+        raise fail(error)

@@ -10,13 +10,14 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 from markupsafe import Markup
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import assistant, knowledge, store
+from . import assistant, knowledge, store, users
 from .config import Config
 from .llm import Client
 
@@ -72,7 +73,14 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
 
     Database = Annotated[Connection, Depends(database)]
 
-    def viewer(db: Database) -> Viewer:
+    basic = HTTPBasic(auto_error=False)
+
+    def viewer(db: Database, given: Annotated[HTTPBasicCredentials | None, Depends(basic)]) -> Viewer:
+        if users.exist(db):
+            spaces = users.login(db, given.username, given.password) if given else None
+            if spaces is None:
+                raise HTTPException(401, "Log in", {"WWW-Authenticate": "Basic"})
+            return Viewer(given.username, spaces)
         spaces = {row["space"] for row in db.execute("SELECT DISTINCT space FROM document")}
         return Viewer("", sorted(spaces | {source.space for source in config.source}))
 
@@ -163,9 +171,10 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
     def entities(request: Request, db: Database, user: User, q: str = "", kind: str = ""):
         rows = db.execute(
             f"""SELECT e.*, count(*) AS count FROM entity e JOIN doc_entity ON entity_id = e.id
-            WHERE space IN ({store.marks(user.spaces)}) AND (? = '' OR kind = ?) AND instr(lower(name), lower(?))
+            WHERE e.space IN ({store.marks(user.spaces)}) AND (? = '' OR kind = ?)
+                AND EXISTS (SELECT 1 FROM alias WHERE entity_id = e.id AND instr(key, ?))
             GROUP BY e.id ORDER BY count DESC, name LIMIT 200""",
-            (*user.spaces, kind, kind, q),
+            (*user.spaces, kind, kind, knowledge.key(q)),
         ).fetchall()
         kinds = db.execute(
             f"SELECT DISTINCT kind FROM entity WHERE space IN ({store.marks(user.spaces)}) ORDER BY kind",

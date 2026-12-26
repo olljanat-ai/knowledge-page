@@ -81,6 +81,12 @@ CREATE TABLE IF NOT EXISTS question (
     answered INTEGER NOT NULL DEFAULT 0,
     UNIQUE (space, subject)
 );
+CREATE TABLE IF NOT EXISTS user (name TEXT PRIMARY KEY, salt BLOB NOT NULL, password BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS member (
+    user TEXT NOT NULL REFERENCES user ON DELETE CASCADE,
+    space TEXT NOT NULL,
+    PRIMARY KEY (user, space)
+);
 """
 
 splitter = TextSplitter(1500, overlap=150)

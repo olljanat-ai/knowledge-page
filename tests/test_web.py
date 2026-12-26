@@ -80,6 +80,7 @@ def test_category_is_set_and_validated(client, db, doc_id):
 def test_entity_page_shows_the_map_and_is_written(client, db, doc_id):
     ann = knowledge.find(db, "work", "Ann Lee")
     assert "Bob Ray" in client.get(f"/entity/{ann}").text
+    assert "Ann Lee" in client.get("/entities?q=ANN@").text
     assert "It is billing" in client.post(f"/entity/{ann}/page").text
 
 
