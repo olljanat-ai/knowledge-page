@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_parts.html" import search_form, documents %}
+{% block title %}{{ q or "Documents" }}{% endblock %}
+{% block main %}
+{{ search_form(user, categories, q, space, category) }}
+{% if answer is defined %}
+<section>{{ answer | markdown }}</section>
+<h2>Sources</h2>
+{% endif %}
+{{ documents(docs) }}
+{% endblock %}

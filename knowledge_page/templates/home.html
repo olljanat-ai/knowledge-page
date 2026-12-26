@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_parts.html" import search_form %}
+{% block main %}
+{{ search_form(user, categories) }}
+<h2>Categories</h2>
+<ul>
+  {% for row in counts %}
+  <li>{% if row.category %}<a href="/search?category={{ row.category | urlencode }}">{{ row.category }}</a>{% else %}Not categorised yet{% endif %} ({{ row.count }})</li>
+  {% else %}
+  <li>Nothing is indexed yet. Run <code>kp sync</code>.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

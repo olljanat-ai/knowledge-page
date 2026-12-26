@@ -73,7 +73,7 @@ CREATE INDEX IF NOT EXISTS doc_entity_entity ON doc_entity (entity_id);
 CREATE TABLE IF NOT EXISTS question (
     id INTEGER PRIMARY KEY,
     space TEXT NOT NULL,
-    subject TEXT NOT NULL,
+    subject TEXT NOT NULL COLLATE NOCASE,
     text TEXT NOT NULL,
     doc_id INTEGER REFERENCES document ON DELETE CASCADE,
     entity_a INTEGER REFERENCES entity ON DELETE CASCADE,

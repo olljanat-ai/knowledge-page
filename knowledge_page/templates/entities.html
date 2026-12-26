@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Map{% endblock %}
+{% block main %}
+<form>
+  <fieldset role="group">
+    <input name="q" type="search" aria-label="Name" placeholder="Name" value="{{ q }}">
+    <select name="kind" aria-label="Kind">
+      <option value="">All kinds</option>
+      {% for row in kinds %}<option {{ "selected" if row.kind == kind }}>{{ row.kind }}</option>{% endfor %}
+    </select>
+    <button>Filter</button>
+  </fieldset>
+</form>
+<table>
+  <thead><tr><th>Name</th><th>Kind</th><th>Space</th><th>Documents</th></tr></thead>
+  <tbody>
+    {% for entity in entities %}
+    <tr><td><a href="/entity/{{ entity.id }}">{{ entity.name }}</a></td><td>{{ entity.kind }}</td><td>{{ entity.space }}</td><td>{{ entity.count }}</td></tr>
+    {% else %}
+    <tr><td colspan="4">Nothing found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -128,7 +128,7 @@ def facts(db: sqlite3.Connection, space: str, text: str) -> list[str]:
         row["text"]
         for row in answers
         # Matches the start of a word, so that inflected forms are found.
-        if re.search(rf"\b{re.escape(row['title'])}", text, re.IGNORECASE)
+        if re.search(rf"(?<!\w){re.escape(row['title'])}", text, re.IGNORECASE)
     ][:10]
 
 

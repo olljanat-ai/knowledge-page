@@ -1,0 +1,32 @@
+{% macro search_form(user, categories, q="", space="", category="") %}
+<form action="/search">
+  <label for="q">Ask or search</label>
+  <input id="q" name="q" type="search" value="{{ q }}" required>
+  <div class="grid">
+    {% if user.spaces | length > 1 %}
+    <select name="space" aria-label="Space">
+      <option value="">All spaces</option>
+      {% for name in user.spaces %}<option {{ "selected" if name == space }}>{{ name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="category" aria-label="Category">
+      <option value="">All categories</option>
+      {% for name in categories %}<option {{ "selected" if name == category }}>{{ name }}</option>{% endfor %}
+    </select>
+    <button formmethod="post" formaction="/ask">Ask</button>
+    <button class="secondary">Search</button>
+  </div>
+</form>
+{% endmacro %}
+
+{% macro documents(docs) %}
+{% for doc in docs %}
+<article>
+  <a href="/doc/{{ doc.id }}"><strong>{{ doc.title }}</strong></a>
+  <br><small>{{ doc.kind }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}{% if doc.category %} · {{ doc.category }}{% endif %}</small>
+  <p>{{ doc.summary or doc.chunk | truncate(300) }}</p>
+</article>
+{% else %}
+<p>No documents.</p>
+{% endfor %}
+{% endmacro %}

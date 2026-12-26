@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_parts.html" import documents %}
+{% block title %}{{ entity.name }}{% endblock %}
+{% block main %}
+<h1>{{ entity.name }}</h1>
+<p><small>{{ entity.kind }} · {{ entity.space }} · also: {{ aliases | map(attribute="key") | join(", ") }}</small></p>
+{% if entity.page %}<section>{{ entity.page | markdown }}</section>{% endif %}
+<form method="post" action="/entity/{{ entity.id }}/page">
+  <button class="secondary">{{ "Rewrite page" if entity.page else "Write page" }}</button>
+</form>
+{% if related %}
+<h2>Related</h2>
+<p>{% for item in related %}<a href="/entity/{{ item.id }}">{{ item.name }}</a> ({{ item.count }}){{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}
+<h2>Documents</h2>
+{{ documents(docs) }}
+{% endblock %}

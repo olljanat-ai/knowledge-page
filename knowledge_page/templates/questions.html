@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Questions{% endblock %}
+{% block main %}
+<h1>Questions</h1>
+{% for question in questions %}
+<article>
+  <form method="post" action="/questions/{{ question.id }}">
+    <p id="q{{ question.id }}">{{ question.text }}
+      <br><small>{{ question.space }}{% if question.doc_id %} · <a href="/doc/{{ question.doc_id }}">{{ question.title }}</a>{% endif %}
+      {% if question.entity_a %} · <a href="/entity/{{ question.entity_a }}">first</a> · <a href="/entity/{{ question.entity_b }}">second</a>{% endif %}</small>
+    </p>
+    {% if question.entity_a %}
+    <div class="grid">
+      <button name="answer" value="yes" aria-describedby="q{{ question.id }}">Yes, merge them</button>
+      <button name="answer" value="no" class="secondary" aria-describedby="q{{ question.id }}">No</button>
+    </div>
+    {% else %}
+    <fieldset role="group">
+      <input name="answer" aria-labelledby="q{{ question.id }}" required>
+      <button>Answer</button>
+    </fieldset>
+    {% endif %}
+  </form>
+</article>
+{% else %}
+<p>Nothing to clarify.</p>
+{% endfor %}
+{% endblock %}

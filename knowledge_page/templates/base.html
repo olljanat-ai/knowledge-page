@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Knowledge{% endblock %}</title>
+  <link rel="stylesheet" href="/static/pico.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="container">
+    <nav aria-label="Main">
+      <ul><li><a href="/"><strong>Knowledge</strong></a></li></ul>
+      <ul>
+        <li><a href="/search">Documents</a></li>
+        <li><a href="/entities">Map</a></li>
+        <li><a href="/questions">Questions{% if waiting %} ({{ waiting }}){% endif %}</a></li>
+        {% if user.name %}<li>{{ user.name }}</li>{% endif %}
+      </ul>
+    </nav>
+  </header>
+  <main class="container">{% block main %}{% endblock %}</main>
+</body>
+</html>
