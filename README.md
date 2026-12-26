@@ -7,7 +7,9 @@ and uses any LLM, self-hosted or cloud, to turn them into something you can ask.
 - **Map**: people, projects and topics, linked across mails, files and commits.
   The LLM can write a page about any of them.
 - **Questions**: it asks you when something is unclear, and uses your answers.
+- **Attachments** of mail and Teams messages, on a page of their own.
 - **Categories** that you define. The LLM sorts, you can correct.
+- **Privacy**: names are left out of messages, topics can be sensitive or removed.
 - **Personal or team**: spaces keep private data private on a shared server.
 
 How it works: [docs/architecture.md](docs/architecture.md).
@@ -86,6 +88,36 @@ With a cloud model, the text of your documents is sent to that provider.
 | Thunderbird | Point at the profile's `Mail` or `ImapMail` folder |
 | Other IMAP | Sync to a Maildir with `mbsync` or `offlineimap` |
 
+### Personal data is left out of messages
+
+Mail, Teams chats and meeting transcripts are stored without people: every message shows only
+whether it is from you or from others. Say who you are at the top of `knowledge.toml`, with all
+your names and addresses, or every message counts as from others:
+
+```toml
+me = ["Ann Lee", "ann@example.com"]
+```
+
+- Names of senders, recipients and speakers become `[me]` and `[other]`, also in greetings,
+  signatures and quoted mail. Mail addresses, phone numbers and Finnish identity codes go too.
+- People who are only mentioned in the text are taken out when the LLM has read the message.
+  Until then their names are stored, and a small model misses some. First names of people
+  who are not in the message stay.
+- It is no guarantee of anonymity: a text can tell who somebody is without the name.
+- Documents, attached files and commits keep the names in them.
+- A change of this setting, or of `me`, reads everything again, and the LLM analyses the
+  changed messages again. Messages whose source is gone keep their names: `kp sync` tells
+  how many, and `kp forget` removes them.
+
+Set `strip_personal_data = false` to keep the people, for example for a private archive.
+
+### Attachments
+
+Files that came with mail and Teams messages are indexed as documents of their own, once for
+each file however many messages have it. The *Attachments* page filters them by type, sender
+and words. Only the text is stored, so open the message in its own system to get the file.
+Pictures, archives, scans without text and types that cannot be read are listed by name.
+
 ### Private and confidential mail is left out
 
 Mail whose sensitivity is *Personal*, *Private* or *Confidential* in Outlook is
@@ -127,11 +159,15 @@ accounts, and channels need an administrator's consent):
 
 1. In the [Entra admin center](https://entra.microsoft.com), register an app.
    Under *Authentication*, allow public client flows. Under *API permissions*,
-   add the delegated Microsoft Graph permission `Chat.Read`.
+   add the delegated Microsoft Graph permissions `Chat.Read` and `Files.Read.All`.
 2. Add a `teams` source with its client id to `knowledge.toml`, as in the example file.
 3. Sign in once: `kp teams-login`, or `docker compose run --rm sync kp teams-login`.
 
-`Chat.Read` needs no administrator's consent by default, but your organization
+`Files.Read.All` is for the files that are shared in chats, which are in the OneDrive of the sender.
+It opens every file that you can open yourself, but only those in your chats are read. Without it, set
+`files = false`, and the files are listed by name. If you signed in before, run `kp teams-login` again.
+
+Neither permission needs an administrator's consent by default, but your organization
 can block app registration or consent. Ask before you copy work chats to a laptop.
 
 Old `.doc`, `.ppt` and OpenDocument files are not read. Convert them first:
@@ -140,11 +176,8 @@ Old `.doc`, `.ppt` and OpenDocument files are not read. Convert them first:
 ## Hand over what you know
 
 The *Handover* page lists the topics that depend on you: you are in more documents about
-them than anybody else. Say who you are at the top of `knowledge.toml`:
-
-```toml
-me = ["Ann Lee", "ann@example.com"]
-```
+them than anybody else. Where messages have no names, you wrote at least a third of them.
+It needs `me` in `knowledge.toml`, as above.
 
 For each topic, do one of these, on that page or on the topic's own page:
 
@@ -157,6 +190,23 @@ For each topic, do one of these, on that page or on the topic's own page:
 
 The list counts who sent, received or is named in a document. It cannot see who really knows
 a topic, and files without names in them count for nobody.
+
+## Remove a topic, or mark it as sensitive
+
+Open the topic from the map. Its page has both actions, and the *Privacy* page lists the result.
+A document is about a topic when it is linked to it or has one of its names in the text, and
+attachments follow their message.
+
+- **Sensitive:** only people with the role `manager` see the topic and all documents about it.
+  To others they do not exist: not in lists, search, answers, the map, topic pages or MCP.
+- **Remove its data:** a page shows what will go, then it is deleted from the database, and the
+  next sync does not bring it back. The name itself is kept, to recognise new documents. The
+  original mail and files, and your backups, are not touched.
+
+Give the role with `--space manager`, next to the spaces: `kp user add ann --space team --space manager`.
+With Microsoft sign-in, it is an app role. Without logins you are the manager. AI tools are not,
+until you start them with `kp mcp --space work --space manager`. A name with one or two letters
+is too short to look for, so only linked documents count.
 
 ## Use it from other AI tools
 
@@ -226,7 +276,7 @@ way, with passwords and your own reverse proxy.
    `allowed_hosts`, and put an HTTPS reverse proxy in front that keeps the
    `Host` header.
 
-Everyone in a space can read all of it, answer its questions and change categories.
+Everyone in a space can read all of it but sensitive topics, answer its questions and change categories.
 
 To delete something that was indexed by mistake, remove its source from the
 config and run `kp forget <start of the URI>`, for example `kp forget /sources/hr/`.

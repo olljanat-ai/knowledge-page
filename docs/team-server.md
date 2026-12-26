@@ -21,7 +21,8 @@ In the [Entra admin center](https://entra.microsoft.com), *App registrations* >
    Its domain must be verified in your tenant.
 5. **Expose an API:** add the scope `knowledge.read`, for admins and users.
 6. **App roles:** create one for each space, for *Users/Groups*. *Value* is the
-   name of the space, for example `team`.
+   name of the space, for example `team`. Add one with the value `manager`, for those who may
+   see and mark sensitive topics and remove data. They need the roles of the spaces too.
 7. **Manifest:** set `requestedAccessTokenVersion` (under `api`) to `2`.
 8. *Enterprise applications* > your app > *Users and groups*: give people their
    roles. To give roles to groups needs Entra ID P1.

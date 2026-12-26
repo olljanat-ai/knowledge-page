@@ -43,20 +43,29 @@ def sync(
     limit: Annotated[int | None, typer.Option(min=0, help="Analyse at most this many documents.")] = None,
 ) -> None:
     """Read new data, then embed and analyse it."""
-    from . import pipeline
+    from . import knowledge, pipeline, privacy
     from .llm import Client
 
     config = load()
     db = database(config)
     ok = True
+    strip_for = config.me if config.strip_personal_data else None
+    if strip_for == [] and any(source.type in ("email", "teams") for source in config.source):
+        log.warning("Set me = [...] in the config: until then, every message counts as written by others")
+    if privacy.setting_changed(db, config.strip_personal_data, config.me):
+        log.info("The personal data settings have changed: everything is read again")
     for source in config.source:
         name = f"{source.type} {source.path or source.space}"
         try:
-            changed = pipeline.ingest_source(db, source, config.teams_cache)
+            changed = pipeline.ingest_source(db, source, config.teams_cache, strip_for)
             log.info("%s: %d new or changed", name, changed)
         except Exception as error:
             log.error("%s: %s", name, error)
             ok = False
+    if config.strip_personal_data:
+        knowledge.prune_people(db)
+        if left := privacy.left_behind(db):
+            log.warning("%d messages still have names: their source is gone. Remove them with kp forget", left)
     llm = Client(config.llm)
     try:
         pipeline.embed_pending(db, llm)
@@ -65,6 +74,7 @@ def sync(
         ok = False
     try:
         pipeline.analyse_pending(db, llm, config, limit)
+        pipeline.embed_pending(db, llm)  # messages that the analysis took names out of
     except Exception as error:
         log.error("%s", error)
         ok = False
@@ -102,7 +112,7 @@ def serve(
 @app.command()
 def mcp(
     space: Annotated[
-        list[str] | None, typer.Option(help="Show only this space. Repeat for more. Default: all.")
+        list[str] | None, typer.Option(help="Show only this space, or add manager for sensitive topics. Repeat for more. Default: all spaces.")
     ] = None,
 ) -> None:
     """Serve AI tools on this machine, read-only, over standard input and output (MCP)."""
@@ -150,7 +160,7 @@ def forget(uri_prefix: str, space: Annotated[str | None, typer.Option()] = None)
 @user_app.command("add")
 def user_add(
     name: str,
-    space: Annotated[list[str], typer.Option(help="A space the user may see. Repeat for more.")],
+    space: Annotated[list[str], typer.Option(help="A space the user may see, or manager for sensitive topics. Repeat for more.")],
     password: Annotated[str, typer.Option(prompt=True, confirmation_prompt=True, hide_input=True)],
 ) -> None:
     """Add a user, or change the password and spaces of an existing one."""
@@ -177,7 +187,7 @@ def user_remove(name: str) -> None:
 @key_app.command("add")
 def key_add(
     name: str,
-    space: Annotated[list[str], typer.Option(help="A space the key opens. Repeat for more.")],
+    space: Annotated[list[str], typer.Option(help="A space the key opens, or manager for sensitive topics. Repeat for more.")],
 ) -> None:
     """Create an API key, or replace the one with this name. It is shown once."""
     from . import api_keys

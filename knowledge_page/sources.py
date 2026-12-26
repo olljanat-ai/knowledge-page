@@ -50,11 +50,12 @@ DOCUMENT_TYPES = {
     ".pdf", ".docx", ".pptx", ".xlsx", ".xls", ".html", ".htm", ".csv", ".epub",
     ".md", ".txt", ".rst", ".org", ".msg", ".vtt",
 }  # fmt: skip
+PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".webp"}
 PLAIN_TYPES = {".md", ".txt", ".rst", ".org", ".vtt"}
 MAX_BYTES = 50_000_000
 PRIVATE_MARKS = {"personal", "private", "company-confidential", "confidential"}
 # Part of the stamp of all mail. Raise it when a change here must reach mail that is stored already.
-MAIL_VERSION = "v3"
+MAIL_VERSION = "v4"
 DOCUMENT_VERSION = "d2"  # the same for documents
 
 
@@ -122,6 +123,54 @@ def msg_text(data: bytes, *tags: str) -> str:
     return ""
 
 
+def msg_people(data: bytes) -> list[tuple[str, str]]:
+    """The sender of a .msg file, and the person it was sent for."""
+    # The internet address comes before the Exchange one.
+    tags = (("0C1A", "5D01", "0C1F"), ("0042", "5D02", "0065"))
+    people = [(msg_text(data, name), msg_text(data, *addresses)) for name, *addresses in tags]
+    return [person for person in people if any(person)]
+
+
+def msg_attachments(data: bytes) -> Iterator[tuple[str, bytes]]:
+    with olefile.OleFileIO(io.BytesIO(data)) as msg:
+        for folder in sorted({path[0] for path in msg.listdir() if path[0].startswith("__attach_version1.0_#")}):
+            names = [
+                msg.openstream(f"{folder}/__substg1.0_{tag}{kind}").read().decode(encoding, "replace").strip("\x00")
+                for tag in ("3707", "3704")  # the long name, then the short one
+                for kind, encoding in (("001F", "utf-16-le"), ("001E", "latin-1"))
+                if msg.exists(f"{folder}/__substg1.0_{tag}{kind}")
+            ]
+            content = f"{folder}/__substg1.0_37010102"
+            inline = msg.exists(f"{folder}/__substg1.0_3712001F") and Path(names[0] if names else "").suffix.lower() in PICTURES
+            if names and msg.exists(content) and not inline:
+                yield names[0], msg.openstream(content).read()
+
+
+def attachment(name: str, data: bytes, date: str | None) -> Doc | None:
+    """A file that came with a message. Its content is its identity, so copies are stored once."""
+    suffix = Path(name).suffix.lower()
+    doc = Doc(
+        f"att:{hashlib.sha256(data).hexdigest()}", "attachment", name, "", date, type=suffix[1:], size=len(data)
+    )
+    if suffix in DOCUMENT_TYPES and len(data) <= MAX_BYTES:
+        try:
+            if suffix == ".msg":
+                if msg_is_private(data):
+                    return None
+                doc.kind, doc.people = "email", msg_people(data)
+                doc.authors = doc.people[:1]
+                doc.title = msg_text(data, "0037") or name
+                doc.sender = senders(doc.people)
+            doc.text = to_text(data, suffix)
+        except Exception as error:
+            log.warning("Unreadable attachment %s: %s", name, error)
+    return doc
+
+
+def senders(people: list[tuple[str, str]]) -> str:
+    return ", ".join(f"{name} <{address}>" for name, address in people)
+
+
 # Documents
 
 
@@ -157,11 +206,20 @@ def read_document(path: Path) -> Iterator[Doc]:
     date = date_in(path.stem) or iso(datetime.fromtimestamp(path.stat().st_mtime, UTC))
     if path.suffix.lower() == ".vtt":
         text, speakers = read_transcript(path)
-        yield Doc(str(path), "meeting", path.stem, text, date, [(name, "") for name in speakers])
+        people = [(name, "") for name in speakers]
+        yield Doc(str(path), "meeting", path.stem, text, date, people, authors=list(people))
         return
     data = path.read_bytes()
-    if path.suffix.lower() == ".msg" and msg_is_private(data):
-        yield Doc(str(path), "document", path.name, "", excluded=True)
+    if path.suffix.lower() == ".msg":
+        if msg_is_private(data):
+            yield Doc(str(path), "email", path.name, "", excluded=True)
+            return
+        people = msg_people(data)
+        files = [attachment(name, content, date) for name, content in msg_attachments(data)]
+        yield Doc(
+            str(path), "email", path.name, to_text(data, ".msg"), date, people, people[:1],
+            [each for each in files if each], sender=senders(people),
+        )  # fmt: skip
         return
     yield Doc(str(path), "document", path.name, to_text(data, path.suffix.lower()), date)
 
@@ -188,19 +246,23 @@ def part_text(part: EmailMessage) -> str:
     return to_text(text.encode("utf-8", "replace"), ".html") if "html" in part.get_content_type() else text
 
 
-def attachment_text(part: EmailMessage) -> str:
+def read_attachment(part: EmailMessage, date: str | None) -> list[Doc]:
+    """The file, or a forwarded mail together with its own attachments."""
     name = part.get_filename() or ""
-    suffix = Path(name).suffix.lower()
-    data = part.get_payload(decode=True)
-    if suffix not in DOCUMENT_TYPES or not data or len(data) > MAX_BYTES:
-        return f"Attachment: {name}" if name else ""
-    try:
-        if suffix == ".msg" and msg_is_private(data):
-            return "Attachment: private message"
-        return f"Attachment: {name}\n{to_text(data, suffix)}"
-    except Exception as error:
-        log.warning("Unreadable attachment %s: %s", name, error)
-        return f"Attachment: {name}"
+    if part.get_content_type() == "message/rfc822":
+        raw = part.get_payload(0).as_bytes()
+        doc = parse_message(raw)
+        if doc.excluded:
+            return []
+        doc.uri, doc.type, doc.size = f"att:{hashlib.sha256(raw).hexdigest()}", "eml", len(raw)
+        inner, doc.attachments = doc.attachments, []
+        return [doc, *inner]
+    # Logos and other pictures inside the text are not worth a place in the list.
+    inline = part.get("Content-ID") or part.get_content_disposition() == "inline"
+    if not name or part.get_content_maintype() == "image" and inline:
+        return []
+    doc = attachment(name, part.get_payload(decode=True) or b"", date)
+    return [doc] if doc else []
 
 
 def parse_message(raw: bytes) -> Doc:
@@ -222,7 +284,13 @@ def parse_message(raw: bytes) -> Doc:
     body = message.get_body(("plain", "html"))
     shown = [f"{name}: {header(name)}" for name in ("From", "To", "Cc", "Date") if header(name)]
     parts = ["\n".join(shown), part_text(body) if body else ""]
-    parts += [attachment_text(part) for part in message.iter_attachments()]
+    attachments = [each for part in message.iter_attachments() for each in read_attachment(part, date)]
+    parts.append("\n".join(f"Attachment: {each.title}" for each in attachments))
+    people = {
+        # One header at a time: getaddresses drops everybody when one is empty or malformed.
+        name: [person for person in getaddresses([header(name)]) if any(person)]
+        for name in ("From", "To", "Cc")
+    }
     return Doc(
         uri=f"mid:{message_id}",
         kind="email",
@@ -230,13 +298,9 @@ def parse_message(raw: bytes) -> Doc:
         text="\n\n".join(part for part in parts if part),
         date=date,
         sender=header("From"),
-        # One header at a time: getaddresses drops everybody when one is empty or malformed.
-        people=[
-            person
-            for name in ("From", "To", "Cc")
-            for person in getaddresses([header(name)])
-            if any(person)
-        ],
+        people=sum(people.values(), []),
+        authors=people["From"],
+        attachments=attachments,
     )
 
 
@@ -283,21 +347,21 @@ def read_msg(path: Path) -> Iterator[Doc]:
             yield doc
             continue
         doc.title = msg_text(data, "0037") or doc.title
-        # The sender, and the person it was sent for. The internet address comes before the Exchange one.
-        people = (("0C1A", "5D01", "0C1F"), ("0042", "5D02", "0065"))
-        doc.sender = ", ".join(
-            f"{msg_text(data, name)} <{msg_text(data, *addresses)}>" for name, *addresses in people
-        )
         yield doc
 
 
 def apply_filters(docs: Iterator[Doc], source: Source) -> Iterator[Doc]:
-    for doc in docs:
-        doc.excluded = doc.excluded or any(
+    def unwanted(doc: Doc) -> bool:
+        return doc.excluded or any(
             re.search(pattern.pattern, text, re.IGNORECASE)
             for patterns, text in ((source.exclude_sender, doc.sender), (source.exclude_title, doc.title))
             for pattern in patterns
         )
+
+    for doc in docs:
+        doc.excluded = unwanted(doc)
+        # Also a mail that is attached to another one.
+        doc.attachments = [each for each in doc.attachments if each.kind != "email" or not unwanted(each)]
         yield doc
 
 
@@ -383,6 +447,7 @@ def git_units(source: Source) -> Iterator[Unit]:
 
 def units(source: Source, teams_cache: Path | None = None) -> Iterator[Unit]:
     if source.type == "teams":
-        return teams.units(teams.Session(source, teams_cache).token)
+        session = teams.Session(source, teams_cache)
+        return teams.units(session.token, session.file_token if source.files else None)
     readers = {"email": email_units, "documents": document_units, "git": git_units}
     return readers[source.type](source)

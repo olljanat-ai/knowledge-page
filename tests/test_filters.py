@@ -68,6 +68,9 @@ def test_msg_files_are_filtered_too(tmp_path, monkeypatch):
         def exists(self, name):
             return name.removeprefix("__substg1.0_") in texts
 
+        def listdir(self):
+            return []
+
         def openstream(self, name):
             return sources.io.BytesIO(texts[name.removeprefix("__substg1.0_")])
 

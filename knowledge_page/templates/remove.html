@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_parts.html" import documents with context %}
+{% block title %}Remove {{ entity.name }}{% endblock %}
+{% block main %}
+<h1>Remove everything about {{ entity.name }}?</h1>
+<div class="prose">
+<p>This deletes <strong>{{ count }} document{{ "s" if count != 1 }}</strong> from the {{ entity.space }} space: those linked to {{ entity.name }}, those that have the name in their text, and their attachments. A document that only mentions it is deleted too. The next sync does not bring them back.</p>
+<p>The original mail and files are not touched, and neither are your backups. This cannot be undone here, but you can allow the topic again and read it from the originals.</p>
+</div>
+<form class="controls" method="post">
+  <button class="danger">Delete {{ count }} document{{ "s" if count != 1 }}</button>
+  <a role="button" class="secondary" href="/entity/{{ entity.id }}">Cancel</a>
+</form>
+<h2>What is deleted</h2>
+{% if count > docs | length %}<p>The newest {{ docs | length }} of {{ count }}:</p>{% endif %}
+{{ documents(docs) }}
+{% endblock %}

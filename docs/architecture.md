@@ -41,12 +41,17 @@ interrupted run continues where it stopped.
 | `chunk`, `chunk_fts`, `chunk_vec` | Retrieval units with keyword and vector index |
 | `entity`, `alias` | People, projects, technologies... and every name they go by |
 | `doc_entity` | The map: which document mentions which entity |
+| `attachment` | Which message a file came with. The file itself is a `document` |
 | `deprecated` | Entities that are no longer in use, and why |
+| `sensitive` | Entities that only managers see |
+| `removed`, `removed_word`, `removed_document` | Topics that must not come back |
+| `redacted` | A hash of what was read, for messages that lost names after the analysis |
 | `question` | Clarifications, open and answered |
 | `user`, `member` | Team logins and the spaces they may see |
 
-Mail senders, recipients and commit authors are linked by address without the
-LLM, so mails and commits by one person meet on one page. Entities are related
+Commit authors, and people in messages when `strip_personal_data` is off, are linked by
+address without the LLM, so that one person meets on one page. Otherwise a message is linked
+only to *Me* or *Others*. Entities are related
 when they share documents.
 
 ## Clarifications
@@ -110,6 +115,12 @@ machine or an LLM.
   signature, tenant, audience, expiry and scope are checked on every request, and
   the app roles in it are the spaces of the caller. Browser sessions do not work there.
 - Mail marked personal, private or confidential, or matched by a filter, is dropped while it is read, before anything is stored.
+- Sensitive topics are hidden in one place: `privacy.restrict` puts filtered views in front of
+  the tables on the connection of everybody who is not a manager, so a query cannot forget to
+  check. Changes use a second connection, after a check on the first one. A page about a topic
+  that others see is written only from what they may read, also when a manager asks for it.
+- Someone who is not a manager can still guess that something is hidden, for example when a
+  known document is missing.
 - Cross-site POSTs and unknown Host headers are rejected.
 - The database holds everything in plain text: keep it on an encrypted disk.
 - The Teams sign-in is stored next to the database, readable by its owner only.

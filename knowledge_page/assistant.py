@@ -20,7 +20,8 @@ Say so when they do not hold the answer or when they disagree.
 Each source has its date. For how things are now, a newer source replaces an older one. Use old
 sources for the background and the reasons, and give the year when something may have changed.
 When the answer is about something that is listed as deprecated, say that it is no longer in use.
-When a source says that documentation is in another system, give its address."""
+When a source says that documentation is in another system, give its address.
+[me] is the owner of this knowledge base, and [other] is somebody whose name is left out: never guess who."""
 
 ASK = f"You answer questions from a personal or team knowledge base, in the language of the question.\n{RULES}"
 
@@ -103,5 +104,5 @@ def write_page(db: sqlite3.Connection, llm: Client, entity: sqlite3.Row) -> None
     page = llm.chat(WRITE.format(name=entity["name"], kind=entity["kind"]), sources + deprecated_in(db, ids))
     with db:
         db.execute(
-            "UPDATE entity SET page = ? WHERE id = ?", (cite(page, [row["id"] for row in rows]), entity["id"])
+            "UPDATE main.entity SET page = ? WHERE id = ?", (cite(page, [row["id"] for row in rows]), entity["id"])
         )

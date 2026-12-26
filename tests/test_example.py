@@ -4,7 +4,7 @@ from knowledge_page import config, knowledge, pipeline, store
 def test_example_data(db, monkeypatch):
     monkeypatch.setenv("KP_CONFIG", "examples/knowledge.toml")
     counts = [pipeline.ingest_source(db, source) for source in config.load().source]
-    assert counts == [6, 4, 2]
+    assert counts == [8, 4, 2]
     # The private mail and the newsletter are left out.
     everything = store.spaces(db)
     assert store.search(db, everything, "personal private sale") == []

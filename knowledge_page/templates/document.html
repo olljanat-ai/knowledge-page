@@ -1,20 +1,32 @@
 {% extends "base.html" %}
-{% from "_parts.html" import icon, where %}
+{% from "_parts.html" import icon, where, wrote %}
 {% block title %}{{ doc.title }}{% endblock %}
 {% block main %}
 <div class="title">
   {{ icon(doc.kind) }}
   <div>
     <h1>{{ doc.title }}</h1>
-    <small>{{ doc.kind | capitalize }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}</small>
+    <small>{% if writers[doc.id] %}{{ wrote(writers[doc.id]) }}{% endif %}{{ doc.kind | capitalize }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}</small>
   </div>
 </div>
 <div class="columns">
+  {% if turns %}
+  <ol class="chat">
+    {% for turn in turns %}<li class="{{ turn.who }}"><small>{{ "Me" if turn.who == "me" else "Others" }}{% if turn.time %} · {{ turn.time }}{% endif %}</small><p>{{ turn.text }}</p></li>{% endfor %}
+  </ol>
+  {% else %}
   <article class="source {{ doc.kind }}">{{ doc.text }}{% if location %}
 
-{{ where(location) }}{% endif %}</article>
+{{ where(location) }}{% endif %}{% if messages and not doc.text %}The text of this file could not be read. It is found by its name.{% endif %}</article>
+  {% endif %}
   <aside>
     {% if doc.summary %}<h2>Summary</h2><p>{{ doc.summary }}</p>{% endif %}
+    {% for name, each in [("Attachments", files), ("Attached to", messages)] if each %}
+    <h2>{{ name }}</h2>
+    <ul class="files">
+      {% for item in each %}<li>{{ icon(item.kind) }}<a href="/doc/{{ item.id }}">{{ item.title }}</a></li>{% endfor %}
+    </ul>
+    {% endfor %}
     {% if entities %}
     <h2>Mentions</h2>
     <ul class="chips">
@@ -31,7 +43,7 @@
         <button>Save</button>
       </fieldset>
     </form>
-    {% if not location %}<h2>Where it is</h2>
+    {% if not location and not messages %}<h2>Where it is</h2>
     <p class="uri">{{ doc.uri }}</p>{% endif %}
   </aside>
 </div>

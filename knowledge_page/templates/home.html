@@ -1,15 +1,20 @@
 {% extends "base.html" %}
-{% from "_parts.html" import search_form, documents, map, icon %}
+{% from "_parts.html" import search_form, documents, map, icon with context %}
 {% block hero %}
-<div class="hero"><div class="container">
+<div class="hero">
   <h1>What do you want to know?</h1>
   {{ search_form(user, categories) }}
-</div></div>
+</div>
 {% endblock %}
 {% block main %}
 {% if not docs %}
 <p>Nothing is indexed yet. Run <code>kp sync</code>.</p>
 {% else %}
+<ul class="tiles">
+  {% for path, name, symbol, count in [("/search", "Documents", "documents", total.documents), ("/attachments", "Attachments", "attachment", total.attachments), ("/entities", "People and topics", "map", total.topics), ("/questions", "Open questions", "question", waiting)] %}
+  <li><a href="{{ path }}">{{ icon(symbol) }}<strong>{{ "{:,}".format(count) }}</strong><span>{{ name }}</span></a></li>
+  {% endfor %}
+</ul>
 {% if waiting %}
 <a class="notice" href="/questions">{{ icon("question") }} <span><strong>{{ waiting }} question{{ "s" if waiting != 1 }} for you.</strong> Your answers make the map and the answers better.</span></a>
 {% endif %}

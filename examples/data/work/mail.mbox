@@ -118,3 +118,79 @@ Content-Transfer-Encoding: 8bit
 
 This sender is filtered out in examples/knowledge.toml.
 
+From example@example.com Mon Jun  2 10:00:00 2025
+From: Bob Ray <bob@example.com>
+To: Ann Lee <ann@example.com>
+Subject: Apollo test results
+Date: Mon, 02 Jun 2025 10:00:00 +0300
+Message-ID: <example-9@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============2442211112794845990=="
+
+--===============2442211112794845990==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hi Ann,
+
+The load test of Apollo is done. The numbers and a picture of the dashboard a=
+re attached.
+Call me on +358 40 123 4567 if something looks wrong.
+
+Bob
+
+--===============2442211112794845990==
+Content-Type: text/csv
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="load-test-results.csv"
+MIME-Version: 1.0
+
+VGVzdCxVc2VycyxSZXNwb25zZSB0aW1lIChtcyksUmVzdWx0CkxvZ2luLDUwMCwxODAsUGFzc2Vk
+ClJlcG9ydHMsMjAwLDk1MCxGYWlsZWQKU2VhcmNoLDUwMCwyNDAsUGFzc2VkCg==
+
+--===============2442211112794845990==
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="dashboard.png"
+MIME-Version: 1.0
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZF
+QAAAAABJRU5ErkJggg==
+
+--===============2442211112794845990==--
+
+From example@example.com Mon Jun  2 10:00:00 2025
+From: Ann Lee <ann@example.com>
+To: Bob Ray <bob@example.com>
+Subject: Re: Apollo test results
+Date: Mon, 02 Jun 2025 13:20:00 +0300
+Message-ID: <example-10@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============6445588055871314064=="
+
+--===============6445588055871314064==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hi Bob,
+
+Thanks. The reports are too slow, so we add an index before go-live. The chan=
+ge plan is attached.
+
+Ann
+
+On 2 Jun 2025 at 10.00 Bob Ray <bob@example.com> wrote:
+> The load test of Apollo is done.
+
+--===============6445588055871314064==
+Content-Type: text/markdown
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="change-plan.md"
+MIME-Version: 1.0
+
+IyBDaGFuZ2UgcGxhbjogcmVwb3J0IGluZGV4CgoxLiBBZGQgYW4gaW5kZXggb24gdGhlIG9yZGVy
+IGRhdGUgaW4gUG9zdGdyZVNRTC4KMi4gUnVuIHRoZSBsb2FkIHRlc3QgYWdhaW4uCjMuIEdvIGxp
+dmUgb25seSB3aGVuIHJlcG9ydHMgb3BlbiBpbiBsZXNzIHRoYW4gMzAwIG1zLgo=
+
+--===============6445588055871314064==--
+

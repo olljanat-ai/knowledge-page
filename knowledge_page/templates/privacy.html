@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_parts.html" import icon %}
+{% block title %}Privacy{% endblock %}
+{% block main %}
+<h1>Privacy</h1>
+<p>To mark a topic as sensitive or remove its data, open it from the <a href="/entities">map</a>.</p>
+<h2>Sensitive topics</h2>
+{% if sensitive %}
+<ul class="docs">
+  {% for item in sensitive %}
+  <li>{{ icon("sensitive") }}<div><a href="/entity/{{ item.id }}">{{ item.name }}</a>
+    <p>Only managers see it in {{ item.space }}.</p>
+    <form method="post" action="/entity/{{ item.id }}/not-sensitive"><button class="link" aria-label="{{ item.name }} is not sensitive any more">Not sensitive any more</button></form></div></li>
+  {% endfor %}
+</ul>
+{% else %}<p>None. Everybody with a space sees all of it.</p>{% endif %}
+<h2>Removed topics</h2>
+{% if removed %}
+<ul class="docs">
+  {% for item in removed %}
+  <li>{{ icon("remove") }}<div><strong>{{ item.name }}</strong>
+    <p>{{ item.count }} document{{ "s" if item.count != 1 }} deleted from {{ item.space }}. New ones are left out too.</p>
+    <form method="post" action="/removed/{{ item.id }}/allow"><button class="link" aria-label="Allow {{ item.name }} again">Allow again at the next sync</button></form></div></li>
+  {% endfor %}
+</ul>
+{% else %}<p>None.</p>{% endif %}
+<h2>Personal data in messages</h2>
+{% if stripped %}
+<p>Names, addresses and phone numbers are left out of mail, chats and meetings. {% if me %}They show only whether a message is from you or from others.{% else %}<strong>Set <code>me</code> in <code>knowledge.toml</code>, or every message counts as from others.</strong>{% endif %}</p>
+{% else %}<p>Messages are stored with the names in them. Set <code>strip_personal_data = true</code> in <code>knowledge.toml</code> to leave them out.</p>{% endif %}
+{% endblock %}

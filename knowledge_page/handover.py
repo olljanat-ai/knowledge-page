@@ -12,6 +12,7 @@ SHOWN = 50
 def topics(db: sqlite3.Connection, spaces: list[str], me: list[str]) -> list[dict]:
     """Open topics where I am in more documents than anybody else, the most one-sided first."""
     mine = [found for space in spaces for name in me if (found := knowledge.find(db, space, name))]
+    mine += [found for space in spaces if (found := knowledge.find(db, space, knowledge.ME))]
     # shortcut: compares only the 300 topics that I am in most, raise it if good ones are missing
     rows = db.execute(
         f"""SELECT e.*, mine FROM entity e JOIN (
@@ -52,10 +53,17 @@ def topics(db: sqlite3.Connection, spaces: list[str], me: list[str]) -> list[dic
     result = [
         {**dict(row), **dict(facts[row["id"]]), "other": others.get(row["id"])}
         for row in rows
-        if row["id"] not in others or row["mine"] > others[row["id"]]["count"]
+        if row["id"] not in others or is_mine(row["mine"], others[row["id"]])
     ]
     result.sort(key=lambda topic: (topic["other"]["count"] if topic["other"] else 0) - topic["mine"])
     return result[:SHOWN]
+
+
+def is_mine(mine: int, other: sqlite3.Row) -> bool:
+    if other["name"] == knowledge.OTHERS:
+        # Everybody else together, since messages have no names: a third of them is a lot.
+        return mine * 2 >= other["count"]
+    return mine > other["count"]
 
 
 def refer(db: sqlite3.Connection, entity: sqlite3.Row, location: str, note: str = "") -> None:

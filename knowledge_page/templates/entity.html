@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_parts.html" import documents, map, icon, topic_actions, where %}
+{% from "_parts.html" import documents, map, icon, topic_actions, where with context %}
 {% block title %}{{ entity.name }}{% endblock %}
 {% block main %}
 <div class="title {{ entity.kind }}">
@@ -12,6 +12,10 @@
 {% if deprecated %}
 <div class="notice">{{ icon("deprecated") }} <span><strong>Deprecated.</strong> {{ deprecated.reason }}</span>
   <form method="post" action="/entity/{{ entity.id }}/restore"><button class="link">In use again</button></form></div>
+{% endif %}
+{% if sensitive %}
+<div class="notice">{{ icon("sensitive") }} <span><strong>Sensitive.</strong> Only managers see this and the documents about it.</span>
+  <form method="post" action="/entity/{{ entity.id }}/not-sensitive"><button class="link">Not sensitive any more</button></form></div>
 {% endif %}
 {% if references %}
 <h2>Documented elsewhere</h2>
@@ -32,6 +36,13 @@
   <section>
     <h2>Documents</h2>
     {{ documents(docs) }}
+    {% if user.manager and entity.name not in ("Me", "Others") %}
+    <h2>Privacy</h2>
+    <div class="stack">
+      {% if not sensitive %}<form method="post" action="/entity/{{ entity.id }}/sensitive"><button class="secondary">{{ icon("sensitive") }} Mark as sensitive</button></form>{% endif %}
+      <a role="button" class="secondary" href="/entity/{{ entity.id }}/remove">{{ icon("remove") }} Remove its data…</a>
+    </div>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

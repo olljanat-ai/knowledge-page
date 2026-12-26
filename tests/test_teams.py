@@ -30,7 +30,7 @@ def graph(monkeypatch):
         message("2025-05-04T09:00:00Z", "Ann Lee", "<p>Hello</p>"),
     ]}  # fmt: skip
 
-    def get(url, params, headers, timeout):
+    def get(url, params, headers, timeout, follow_redirects):
         assert headers == {"Authorization": "Bearer token"}
         request = httpx.Request("GET", url)
         state["calls"].append(url)
@@ -56,7 +56,7 @@ def graph(monkeypatch):
 
 def test_chat_becomes_one_document_a_day(db, graph):
     assert pipeline.ingest_source(db, SOURCE) == 2
-    rows = db.execute("SELECT * FROM document ORDER BY date").fetchall()
+    rows = db.execute("SELECT * FROM document WHERE kind = 'chat' ORDER BY date").fetchall()
     assert [row["uri"] for row in rows] == ["teams:c1:2025-05-04", "teams:c1:2025-05-06"]
     assert rows[1]["title"] == "Teams: Ann Lee, Bob Ray 2025-05-06"
     assert rows[1]["text"] == "08:00 Ann Lee: When is go-live?\n09:00 Bob Ray: Moved to **June**\nAttachment: plan.docx"

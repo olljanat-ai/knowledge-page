@@ -5,7 +5,10 @@ import sqlite3
 
 from rapidfuzz import fuzz, process, utils
 
-from .store import Doc, clean, delete, save_document
+from .store import Doc, clean, delete, marks, save_document
+
+# Who wrote a message, when personal data is left out.
+ME, OTHERS = "Me", "Others"
 
 
 def key(name: str) -> str:
@@ -104,18 +107,76 @@ def ingest(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
     doc_id = save_document(db, space, doc)
     if doc_id is not None:
         db.execute("DELETE FROM doc_entity WHERE doc_id = ?", (doc_id,))
+        db.execute("DELETE FROM question WHERE doc_id = ? AND NOT answered", (doc_id,))
         for name, address in doc.people:
             if entity_id := person(db, space, name, address):
                 link(db, doc_id, entity_id, by_llm=False)
+    if doc.attachments:
+        attach(db, space, doc)
     return doc_id
 
 
+def attach(db: sqlite3.Connection, space: str, doc: Doc) -> None:
+    """Save the attachments of a stored message. A file that several messages have is saved once."""
+    where = "SELECT id FROM document WHERE space = ? AND uri = ?"
+    parent_id = db.execute(where, (space, clean(doc.uri))).fetchone()["id"]
+    for each in doc.attachments:
+        known = db.execute(where, (space, clean(each.uri))).fetchone()
+        shared = known and db.execute(
+            "SELECT 1 FROM attachment WHERE doc_id = ? AND parent_id != ?", (known["id"], parent_id)
+        ).fetchone()
+        # The name of a file can differ from message to message: the first one stays.
+        doc_id = (not shared and save_document(db, space, each)) or known["id"]
+        db.execute(
+            "INSERT OR IGNORE INTO attachment VALUES (?, ?, ?, ?)", (doc_id, parent_id, each.type, each.size)
+        )
+        if not each.text:  # a picture or an unknown type: nothing to analyse
+            db.execute("UPDATE document SET analyzed = 1 WHERE id = ?", (doc_id,))
+
+
+def attachments(db: sqlite3.Connection, doc_id: int) -> list[sqlite3.Row]:
+    return db.execute(
+        "SELECT d.*, type, size FROM attachment JOIN document d ON d.id = doc_id WHERE parent_id = ? ORDER BY title",
+        (doc_id,),
+    ).fetchall()
+
+
+def attached_to(db: sqlite3.Connection, doc_id: int) -> list[sqlite3.Row]:
+    return db.execute(
+        "SELECT d.* FROM attachment JOIN document d ON d.id = parent_id WHERE doc_id = ? ORDER BY date DESC",
+        (doc_id,),
+    ).fetchall()
+
+
+def writers(db: sqlite3.Connection, doc_ids: list[int]) -> dict[int, str]:
+    """Whether I, others or both wrote these messages. Only for those without personal data."""
+    rows = db.execute(
+        f"""SELECT doc_id, group_concat(name) AS names FROM doc_entity JOIN entity ON id = entity_id
+        WHERE doc_id IN ({marks(doc_ids)}) AND kind = 'person' AND name IN (?, ?) GROUP BY doc_id""",
+        (*doc_ids, ME, OTHERS),
+    )
+    return {row["doc_id"]: "both" if "," in row["names"] else row["names"].casefold() for row in rows}
+
+
+def prune_people(db: sqlite3.Connection) -> None:
+    """Forget people that no document has any more."""
+    with db:
+        db.execute(
+            """DELETE FROM entity WHERE kind = 'person' AND id NOT IN (SELECT entity_id FROM doc_entity)
+            AND id NOT IN (SELECT entity_id FROM deprecated) AND id NOT IN (SELECT entity_id FROM sensitive)"""
+        )
+
+
 def merge(db: sqlite3.Connection, keep: int, drop: int) -> None:
+    if db.execute("SELECT 1 FROM sensitive WHERE entity_id IN (?, ?)", (keep, drop)).fetchone():
+        # More documents become sensitive, and any page can have something from them.
+        db.execute("UPDATE entity SET page = '' WHERE space = (SELECT space FROM entity WHERE id = ?)", (keep,))
     db.execute("UPDATE alias SET entity_id = ? WHERE entity_id = ?", (keep, drop))
     db.execute(
         "INSERT OR IGNORE INTO doc_entity SELECT doc_id, ?, by_llm FROM doc_entity WHERE entity_id = ?",
         (keep, drop),
     )
+    db.execute("UPDATE OR IGNORE sensitive SET entity_id = ? WHERE entity_id = ?", (keep, drop))
     db.execute("UPDATE OR IGNORE deprecated SET entity_id = ? WHERE entity_id = ?", (keep, drop))
     for column, other in (("entity_a", "entity_b"), ("entity_b", "entity_a")):
         db.execute(
@@ -142,7 +203,7 @@ def related(db: sqlite3.Connection, entity_id: int) -> list[sqlite3.Row]:
         """SELECT e.*, count(*) AS count FROM doc_entity mine
         JOIN doc_entity other ON other.doc_id = mine.doc_id AND other.entity_id != mine.entity_id
         JOIN entity e ON e.id = other.entity_id
-        WHERE mine.entity_id = ? GROUP BY e.id ORDER BY count DESC, name LIMIT 30""",
+        WHERE mine.entity_id = ? AND e.name NOT IN ('Me', 'Others') GROUP BY e.id ORDER BY count DESC, name LIMIT 30""",
         (entity_id,),
     ).fetchall()
 

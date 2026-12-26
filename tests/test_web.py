@@ -126,7 +126,8 @@ def test_map_is_drawn_without_inline_styles(client, doc_id):
 
 
 def test_entity_page_uses_the_text_not_the_summary(client, db, doc_id, llm):
-    db.execute("UPDATE document SET summary = 'Wrong summary'")
+    with db:
+        db.execute("UPDATE document SET summary = 'Wrong summary'")
     client.post("/entity/1/page")
     assert "Apollo is billing" in llm.prompt and "Wrong summary" not in llm.prompt
 

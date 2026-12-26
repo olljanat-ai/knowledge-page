@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_parts.html" import icon, wrote %}
+{% block title %}Attachments{% endblock %}
+{% block main %}
+<h1>Attachments</h1>
+<form class="filter">
+  <input name="q" type="search" aria-label="Words in the name or content" placeholder="Words in the name or content" value="{{ q }}">
+  <select name="type" aria-label="Type">
+    <option value="">All types</option>
+    {% for name in types %}<option {{ "selected" if name == type }}>{{ name }}</option>{% endfor %}
+  </select>
+  <select name="written" aria-label="Sent by">
+    <option value="">From anybody</option>
+    <option value="me" {{ "selected" if written == "me" }}>From me</option>
+    <option value="others" {{ "selected" if written == "others" }}>From others</option>
+  </select>
+  <button>Filter</button>
+</form>
+{% if files %}
+<ul class="cards">
+  {% for file in files %}
+  <li>
+    <span class="type">{{ icon({"Spreadsheets": "spreadsheets", "Presentations": "presentations", "Pictures": "pictures", "Documents": "document", "Messages": "email"}.get(group[file.type], "attachment")) }}{{ file.type | upper or "FILE" }}</span>
+    <a href="/doc/{{ file.id }}">{{ file.title }}</a>
+    <p>{{ file.summary or file.text[:300] | truncate(140) or "Found by its name only" }}</p>
+    <small>{% if writers[file.parent_id] %}{{ wrote(writers[file.parent_id]) }}{% endif %}{{ (file.date or "undated")[:10] }}{% if file.size %} · {{ file.size | file_size }}{% endif %}</small>
+    <small>In <a href="/doc/{{ file.parent_id }}">{{ file.parent_title }}</a>{% if file.messages > 1 %} and {{ file.messages - 1 }} more{% endif %}</small>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>{% if q or type or written %}No attachments match.{% else %}No attachments yet. They come from mail and Teams messages when you run <code>kp sync</code>.{% endif %}</p>
+{% endif %}
+{% if page > 1 or more %}
+<nav class="pages" aria-label="Pages">
+  {% set rest = {"q": q, "type": type, "written": written} | urlencode %}
+  {% if page > 1 %}<a href="?{{ rest }}&amp;page={{ page - 1 }}">Newer</a>{% endif %}
+  {% if more %}<a href="?{{ rest }}&amp;page={{ page + 1 }}">Older</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

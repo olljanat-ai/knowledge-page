@@ -10,18 +10,17 @@
 </head>
 <body>
   {% include "_icons.html" %}
-  <header class="bar">
-    <nav class="container" aria-label="Main">
-      <a class="brand" href="/">Knowledge</a>
-      <a href="/search" {{ 'aria-current="page"' | safe if request.url.path == "/search" }}>Documents</a>
-      <a href="/entities" {{ 'aria-current="page"' | safe if request.url.path == "/entities" }}>Map</a>
-      <a href="/handover" {{ 'aria-current="page"' | safe if request.url.path == "/handover" }}>Handover</a>
-      <a href="/questions" {{ 'aria-current="page"' | safe if request.url.path == "/questions" }}>Questions{% if waiting %} <span class="badge">{{ waiting }}</span>{% endif %}</a>
-      {% if user.name %}<span class="user">{{ user.name }}</span>{% endif %}
-      {% if entra %}<form method="post" action="/auth/logout"><button>Sign out</button></form>{% endif %}
+  <div class="shell">
+  <header class="side">
+    <a class="brand" href="/">Knowledge</a>
+    <nav aria-label="Main">
+      {% for path, name, symbol in [("/", "Home", "home"), ("/search", "Documents", "documents"), ("/attachments", "Attachments", "attachment"), ("/entities", "Map", "map"), ("/handover", "Handover", "handover"), ("/questions", "Questions", "question")] + ([("/privacy", "Privacy", "privacy")] if user.manager else []) %}
+      <a href="{{ path }}" {{ 'aria-current="page"' | safe if request.url.path == path }}><svg class="icon" aria-hidden="true"><use href="#i-{{ symbol }}"/></svg>{{ name }}{% if path == "/questions" and waiting %} <span class="badge">{{ waiting }}</span>{% endif %}</a>
+      {% endfor %}
     </nav>
+    {% if user.name %}<div class="user"><span>{{ user.name }}</span>{% if entra %}<form method="post" action="/auth/logout"><button class="link">Sign out</button></form>{% endif %}</div>{% endif %}
   </header>
-  {% block hero %}{% endblock %}
-  <main class="container">{% block main %}{% endblock %}</main>
+  <main>{% block hero %}{% endblock %}{% block main %}{% endblock %}</main>
+  </div>
 </body>
 </html>

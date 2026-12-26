@@ -70,7 +70,8 @@ def test_mbox_without_suffix_and_attachment(tmp_path):
     assert (first.uri, first.title) == ("mid:<1@example.com>", "Hello")
     assert first.date == "2024-01-01T10:00:00+00:00"
     assert first.people == [("Ann Lee", "ann@example.com"), ("Bob", "bob@example.com")]
-    assert "Body text" in first.text and "Invoice total 42" in first.text
+    assert "Body text" in first.text and "Attachment: invoice.txt" in first.text
+    assert [(each.title, each.text) for each in first.attachments] == [("invoice.txt", "Invoice total 42\n")]
     assert second.title == "Second"
 
 

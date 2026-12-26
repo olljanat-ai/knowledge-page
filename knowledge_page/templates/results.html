@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_parts.html" import search_form, documents %}
+{% from "_parts.html" import search_form, documents with context %}
 {% block title %}{{ q or "Documents" }}{% endblock %}
 {% block main %}
 {{ search_form(user, categories, q, space, category) }}

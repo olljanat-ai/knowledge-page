@@ -1,8 +1,10 @@
 # Copy to knowledge.toml. API keys come from the environment (OPENAI_API_KEY ...).
 
 data = "data"
-# Your names and mail addresses: the handover page lists the topics that depend on you.
+# All your names and mail addresses. Messages show only whether they are from you or from others.
 # me = ["Ann Lee", "ann@example.com"]
+# Keep the names, addresses and phone numbers of people in mail, chats and transcripts:
+# strip_personal_data = false
 categories = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
 # Host names the web page is opened with. Add the public name of a team server.
 allowed_hosts = ["localhost", "127.0.0.1"]
@@ -55,4 +57,5 @@ author = "me@example.com" # leave out to index everyone's commits
 # type = "teams"
 # client_id = "00000000-0000-0000-0000-000000000000"
 # tenant = "example.com"
+# files = false # list the files in chats by name only, without the permission Files.Read.All
 # space = "me" # your chats are private: do not use a space that others can see

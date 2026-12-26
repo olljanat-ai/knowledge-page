@@ -1,5 +1,7 @@
 {% macro icon(kind) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ kind }}"/></svg>{% endmacro %}
 
+{% macro wrote(who) %}<span class="who {{ who }}">{{ {"me": "From me", "others": "From others", "both": "Me and others"}[who] }}</span>{% endmacro %}
+
 {% macro search_form(user, categories, q="", space="", category="") %}
 <form class="ask" action="/search">
   <label for="q">Ask a question, or type words to search for</label>
@@ -30,7 +32,7 @@
     <div>
       <a href="/doc/{{ doc.id }}">{{ doc.title }}</a>
       <p>{{ doc.summary or doc.chunk | truncate(300) }}</p>
-      <small>{{ doc.kind | capitalize }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}{% if doc.category %} · {{ doc.category }}{% endif %}</small>
+      <small>{% if writers and writers[doc.id] %}{{ wrote(writers[doc.id]) }}{% endif %}{{ doc.kind | capitalize }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}{% if doc.category %} · {{ doc.category }}{% endif %}</small>
     </div>
   </li>
   {% endfor %}

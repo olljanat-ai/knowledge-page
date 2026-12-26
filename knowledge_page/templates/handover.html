@@ -7,7 +7,7 @@
 <p>Tell the tool who you are, and it lists the topics that depend on you. Add your names and mail addresses to the top of <code>knowledge.toml</code>, and restart:</p>
 <pre><code>me = ["Ann Lee", "ann@example.com"]</code></pre>
 {% elif open %}
-<p>You are in more documents about these topics than anybody else. For each one, write down what is missing, refer to documentation that exists already, or mark it as deprecated.</p>
+<p>You are the main person in the documents about these topics. For each one, write down what is missing, refer to documentation that exists already, or mark it as deprecated.</p>
 {% else %}
 <p>No open topics. {% if not (references or deprecated) %}Topics appear here when you are in at least two documents about them, and in more than anybody else.{% endif %}</p>
 {% endif %}
@@ -20,7 +20,7 @@
   <span class="dot">{{ icon(topic.kind) }}</span>
   <div>
     <h2><a href="/entity/{{ topic.id }}">{{ topic.name }}</a></h2>
-    <p>{% if topic.other %}You are in {{ topic.mine }} documents, next is <a href="/entity/{{ topic.other.id }}">{{ topic.other.name }}</a> with {{ topic.other.count }}.{% else %}You are the only person, in {{ topic.mine }} documents.{% endif %}
+    <p>{% if topic.other and topic.other.name == "Others" %}You wrote in {{ topic.mine }} documents, and all others together in {{ topic.other.count }}.{% elif topic.other %}You are in {{ topic.mine }} documents, next is <a href="/entity/{{ topic.other.id }}">{{ topic.other.name }}</a> with {{ topic.other.count }}.{% else %}You are the only person, in {{ topic.mine }} documents.{% endif %}
       {% if topic.written %}Written about in {{ topic.written }} file{{ "s" if topic.written != 1 }}.{% else %}<strong>Only in messages, nothing is written down.</strong>{% endif %}
       <br><small>{{ topic.kind | capitalize }} · {{ topic.space }}{% if topic.first %} · {{ topic.first }}{% if topic.last != topic.first %} to {{ topic.last }}{% endif %}{% endif %}</small></p>
     {{ topic_actions(topic, "handover") }}

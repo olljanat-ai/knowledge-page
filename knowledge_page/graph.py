@@ -16,7 +16,7 @@ def top(db: sqlite3.Connection, spaces: list[str], kind: str = "", limit: int = 
     """The entities with the most documents."""
     return db.execute(
         f"""SELECT e.*, count(*) AS count FROM entity e JOIN doc_entity ON entity_id = e.id
-        WHERE e.space IN ({marks(spaces)}) AND (? = '' OR kind = ?)
+        WHERE e.space IN ({marks(spaces)}) AND (? = '' OR kind = ?) AND name NOT IN ('Me', 'Others')
         GROUP BY e.id ORDER BY count DESC, name LIMIT ?""",
         (*spaces, kind, kind, limit),
     ).fetchall()

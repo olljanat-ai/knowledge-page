@@ -1,5 +1,6 @@
 """SQLite storage: documents, search index and spaces."""
 
+import hashlib
 import re
 import sqlite3
 from collections import defaultdict
@@ -74,6 +75,30 @@ CREATE TABLE IF NOT EXISTS deprecated (
     entity_id INTEGER PRIMARY KEY REFERENCES entity ON DELETE CASCADE,
     reason TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sensitive (entity_id INTEGER PRIMARY KEY REFERENCES entity ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS attachment (
+    doc_id INTEGER NOT NULL REFERENCES document ON DELETE CASCADE,
+    parent_id INTEGER NOT NULL REFERENCES document ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    PRIMARY KEY (doc_id, parent_id)
+);
+CREATE INDEX IF NOT EXISTS attachment_parent ON attachment (parent_id);
+CREATE TABLE IF NOT EXISTS redacted (
+    doc_id INTEGER PRIMARY KEY REFERENCES document ON DELETE CASCADE,
+    digest TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS removed (
+    id INTEGER PRIMARY KEY, space TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (space, name)
+);
+CREATE TABLE IF NOT EXISTS removed_word (
+    removed_id INTEGER NOT NULL REFERENCES removed ON DELETE CASCADE, word TEXT NOT NULL,
+    PRIMARY KEY (removed_id, word)
+);
+CREATE TABLE IF NOT EXISTS removed_document (
+    removed_id INTEGER NOT NULL REFERENCES removed ON DELETE CASCADE, uri TEXT NOT NULL,
+    PRIMARY KEY (removed_id, uri)
+);
 CREATE TABLE IF NOT EXISTS question (
     id INTEGER PRIMARY KEY,
     space TEXT NOT NULL,
@@ -113,6 +138,10 @@ class Doc:
     text: str
     date: str | None = None
     people: list[tuple[str, str]] = field(default_factory=list)  # (name, address)
+    authors: list[tuple[str, str]] = field(default_factory=list)  # messages only: who wrote or spoke
+    attachments: list["Doc"] = field(default_factory=list)
+    type: str = ""  # attachments only: the file type
+    size: int = 0  # attachments only: bytes
     sender: str = ""  # email only: the name and address, for the filters
     excluded: bool = False  # by its private mark or a filter: never stored
 
@@ -144,34 +173,55 @@ def clean(text: str) -> str:
     return text.replace("\x00", "").encode("utf-8", "replace").decode()
 
 
+def digest(title: str, text: str) -> str:
+    return hashlib.sha256(f"{title}\n{text}".encode()).hexdigest()
+
+
 def save_document(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
     """Insert or update a document. Returns its id, or None if it is unchanged."""
     title, text = clean(doc.title).strip() or "(untitled)", clean(doc.text)
     old = db.execute(
         "SELECT id, title, text, date FROM document WHERE space = ? AND uri = ?", (space, doc.uri)
     ).fetchone()
-    if old and (old["title"], old["text"]) == (title, text):
+    # What was read, when names were taken out of it after that.
+    seen = old and db.execute("SELECT digest FROM redacted WHERE doc_id = ?", (old["id"],)).fetchone()
+    if old and (seen["digest"] == digest(title, text) if seen else (old["title"], old["text"]) == (title, text)):
         if old["date"] != doc.date:
             db.execute("UPDATE document SET date = ? WHERE id = ?", (doc.date, old["id"]))
         return None
     doc_id = db.execute(
         """INSERT INTO document (space, uri, kind, title, date, text) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (space, uri) DO UPDATE SET title = excluded.title, date = excluded.date,
-            text = excluded.text, analyzed = 0, attempts = 0
+            text = excluded.text, kind = excluded.kind, summary = '', analyzed = 0, attempts = 0
         RETURNING id""",
         (space, clean(doc.uri), doc.kind, title, doc.date, text),
     ).fetchone()[0]
+    db.execute("DELETE FROM redacted WHERE doc_id = ?", (doc_id,))
+    save_chunks(db, doc_id, title, text)
+    return doc_id
+
+
+def save_chunks(db: sqlite3.Connection, doc_id: int, title: str, text: str) -> None:
     db.execute("DELETE FROM chunk WHERE doc_id = ?", (doc_id,))
     db.executemany(
         "INSERT INTO chunk (doc_id, text) VALUES (?, ?)",
         [(doc_id, f"{title}\n{part}") for part in splitter.chunks(text) or [""]],
     )
-    return doc_id
 
 
 def delete(db: sqlite3.Connection, doc_ids: list[int]) -> None:
-    """Delete documents, and what was written or learned from them."""
+    """Delete documents, what was written or learned from them, and attachments that no other message has."""
+    doc_ids = list(doc_ids)
     for doc_id in doc_ids:
+        doc_ids += [
+            row["doc_id"]
+            for row in db.execute(
+                """SELECT doc_id FROM attachment a WHERE parent_id = ? AND NOT EXISTS (
+                    SELECT 1 FROM attachment o WHERE o.doc_id = a.doc_id AND o.parent_id != a.parent_id)""",
+                (doc_id,),
+            )
+            if row["doc_id"] not in doc_ids
+        ]
         entity_ids = [
             row["entity_id"]
             for row in db.execute("SELECT entity_id FROM doc_entity WHERE doc_id = ?", (doc_id,))
@@ -181,7 +231,8 @@ def delete(db: sqlite3.Connection, doc_ids: list[int]) -> None:
             db.execute("UPDATE entity SET page = '' WHERE id = ?", (entity_id,))
             db.execute(
                 """DELETE FROM entity WHERE id = ? AND id NOT IN (SELECT entity_id FROM doc_entity)
-                    AND id NOT IN (SELECT entity_id FROM deprecated)""",
+                    AND id NOT IN (SELECT entity_id FROM deprecated)
+                    AND id NOT IN (SELECT entity_id FROM sensitive)""",
                 (entity_id,),
             )
 

@@ -21,9 +21,12 @@ class Source(Strict):
     exclude_title: list[re.Pattern[str]] = []
     tenant: str = "organizations"  # teams only
     client_id: str = ""  # teams only: the Entra app registration
+    files: bool = True  # teams only: read the files that are shared in chats
 
     @model_validator(mode="after")
     def check(self) -> Self:
+        if self.space == "manager":
+            raise ValueError("A space cannot have the name manager: it is the role that opens sensitive topics")
         needed = "client_id" if self.type == "teams" else "path"
         if not getattr(self, needed):
             raise ValueError(f"A source of type {self.type} needs {needed}")
@@ -72,7 +75,9 @@ class Microsoft(Strict):
 
 class Config(Strict):
     data: Path = Path("data")
-    me: list[str] = []  # my names and mail addresses, for the handover page
+    me: list[str] = []  # my names and mail addresses
+    # Leave people out of mail, chats and transcripts: store only whether I or somebody else wrote it.
+    strip_personal_data: bool = True
     categories: list[str] = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
     llm: LLM = LLM()

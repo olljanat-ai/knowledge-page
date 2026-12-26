@@ -27,6 +27,9 @@ def msg(monkeypatch):
         def exists(self, name):
             return False
 
+        def listdir(self):
+            return []
+
         def openstream(self, name):
             assert name == "__properties_version1.0"
             rows = [(0x00170003, 6, 2, 0), (0x00360003, 6, self.value, 0)]
