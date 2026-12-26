@@ -208,6 +208,7 @@ a.notice:hover { text-decoration: underline; }
 .topic h2 a { text-decoration: none; }
 .topic p { margin-bottom: .5rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin-bottom: .5rem; }
+.actions + .map { margin-top: 1rem; }
 .actions details { margin: 0; }
 .actions details[open] { flex-basis: 100%; }
 .actions summary { color: var(--pico-primary); width: fit-content; }

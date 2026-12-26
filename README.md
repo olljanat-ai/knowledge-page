@@ -103,6 +103,7 @@ me = ["Ann Lee", "ann@example.com"]
 - People who are only mentioned in the text are taken out when the LLM has read the message.
   Until then their names are stored, and a small model misses some. First names of people
   who are not in the message stay.
+- Companies that send mail, such as `Fabrikam Hosting <billing@fabrikam.example>`, keep their name.
 - It is no guarantee of anonymity: a text can tell who somebody is without the name.
 - Documents, attached files and commits keep the names in them.
 - A change of this setting, or of `me`, reads everything again, and the LLM analyses the

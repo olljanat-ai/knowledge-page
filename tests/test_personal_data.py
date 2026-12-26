@@ -45,7 +45,8 @@ def test_ordinary_text_stays(text):
 
 
 def test_companies_stay_but_people_behind_shared_addresses_do_not():
-    assert "Fabrikam" in privacy.strip(mail("Fabrikam", sender=("Fabrikam Hosting", "billing@fabrikam.example")), ME).text
+    text = privacy.strip(mail("Invoice", sender=("Fabrikam Hosting", "billing@fabrikam.example")), ME).text
+    assert text.startswith("From: others (Fabrikam Hosting)\n") and "@" not in text
     assert "Cid" not in privacy.strip(mail("Cid Doe commented", sender=("Cid Doe", "notifications@github.com")), ME).text
 
 

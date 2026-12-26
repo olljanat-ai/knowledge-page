@@ -151,8 +151,11 @@ def strip(doc: Doc, me: list[str]) -> Doc:
             return match[0]
         if match[1].casefold() not in FROM:
             return ""
-        mine = any(names.is_me(*person) for person in people_in(match[2]))
-        return f"From: {'me' if mine else 'others'}\n"
+        people = people_in(match[2])
+        if any(names.is_me(*person) for person in people):
+            return "From: me\n"
+        company = next((name for name, address in people if name and is_company(name, address)), "")
+        return f"From: others ({company})\n" if company else "From: others\n"
 
     def wrote(match: re.Match) -> str:
         mine = any(names.is_me(name, "") for name in names.found if name in match[0])
