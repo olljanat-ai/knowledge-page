@@ -51,6 +51,9 @@ DOCUMENT_TYPES = {
 }  # fmt: skip
 PLAIN_TYPES = {".md", ".txt", ".rst", ".org", ".vtt"}
 MAX_BYTES = 50_000_000
+PRIVATE_MARKS = {"personal", "private", "company-confidential", "confidential"}
+# Part of the stamp of all mail. Raise it when a change here must reach mail that is stored already.
+MAIL_VERSION = "v3"
 
 
 @cache
@@ -96,12 +99,12 @@ def iso(when: datetime) -> str:
 
 
 def msg_is_private(data: bytes) -> bool:
-    """Whether an Outlook .msg file is marked Personal (1) or Private (2)."""
+    """Whether an Outlook .msg file is marked Personal (1), Private (2) or Confidential (3)."""
     with olefile.OleFileIO(io.BytesIO(data)) as msg:
         # A 32 byte header, then 16 bytes for each property: tag, flags, value.
         properties = msg.openstream("__properties_version1.0").read()[32:]
     return any(
-        tag == 0x00360003 and value in (1, 2)
+        tag == 0x00360003 and value in (1, 2, 3)
         for tag, _, value, _ in struct.iter_unpack("<IIII", properties[: len(properties) // 16 * 16])
     )
 
@@ -142,7 +145,8 @@ def document_units(source: Source) -> Iterator[Unit]:
         if path.stat().st_size > MAX_BYTES:
             log.warning("Skipped %s: larger than %d MB", path, MAX_BYTES // 1_000_000)
             continue
-        yield str(path), stamp(path), lambda _, path=path: read_document(path)
+        version = f"-{MAIL_VERSION}" if path.suffix.lower() == ".msg" else ""
+        yield str(path), stamp(path) + version, lambda _, path=path: read_document(path)
 
 
 # Email
@@ -185,7 +189,7 @@ def parse_message(raw: bytes) -> Doc:
     except (ValueError, OverflowError):
         date = None
     message_id = header("Message-ID").strip() or hashlib.sha256(raw).hexdigest()
-    if header("Sensitivity").strip().casefold() in ("private", "personal"):
+    if header("Sensitivity").strip().casefold() in PRIVATE_MARKS:
         return Doc(f"mid:{message_id}", "email", "", "", private=True)
     body = message.get_body(("plain", "html"))
     shown = [f"{name}: {header(name)}" for name in ("From", "To", "Cc", "Date") if header(name)]
@@ -261,8 +265,7 @@ def email_units(source: Source) -> Iterator[Unit]:
             read = read_mbox
         else:
             continue
-        # The suffix has all mail read again after a change here that must reach stored mail.
-        yield str(path), f"{stamp(path)}-v2", lambda _, path=path, read=read: read(path)
+        yield str(path), f"{stamp(path)}-{MAIL_VERSION}", lambda _, path=path, read=read: read(path)
 
 
 # Git

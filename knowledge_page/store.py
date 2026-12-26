@@ -103,7 +103,7 @@ class Doc:
     text: str
     date: str | None = None
     people: list[tuple[str, str]] = field(default_factory=list)  # (name, address)
-    private: bool = False  # marked so by its sender: never stored
+    private: bool = False  # marked private or confidential by its sender: never stored
 
 
 def connect(path: Path) -> sqlite3.Connection:

@@ -46,8 +46,8 @@ def test_private_mail_is_left_out(db, tmp_path):
         ("personal", "sensitivity:  PERSONAL\n"),
     ):
         (tmp_path / f"{name}.eml").write_text(MAIL.format(name, mark))
-    assert pipeline.ingest_source(db, Source(type="email", path=tmp_path)) == 3
-    assert titles(db) == ["company", "normal", "open"]
+    assert pipeline.ingest_source(db, Source(type="email", path=tmp_path)) == 2
+    assert titles(db) == ["normal", "open"]
 
 
 def test_private_mail_stored_earlier_is_removed_with_its_traces(db, tmp_path):
@@ -75,8 +75,8 @@ def test_msg_files(tmp_path, msg, monkeypatch):
         (tmp_path / f"{value}.msg").write_bytes(msg(value))
     for kind in ("email", "documents"):
         docs = [doc for _, _, read in sources.units(Source(type=kind, path=tmp_path)) for doc in read(None)]
-        assert [doc.private for doc in docs] == [False, True, True, False]
-        assert [doc.text for doc in docs] == ["text", "", "", "text"]
+        assert [doc.private for doc in docs] == [False, True, True, True]
+        assert [doc.text for doc in docs] == ["text", "", "", ""]
 
 
 def test_pst_uses_the_mark_that_the_eml_files_lack(tmp_path, msg, monkeypatch):
@@ -95,3 +95,18 @@ def test_pst_uses_the_mark_that_the_eml_files_lack(tmp_path, msg, monkeypatch):
     assert [next(docs).private, next(docs).private] == [False, True]
     with pytest.raises(FileNotFoundError):  # no mark to read: stop, do not guess
         next(docs)
+
+
+@pytest.mark.parametrize("kind", ["email", "documents"])
+def test_msg_indexed_by_an_older_version_is_removed(db, tmp_path, msg, monkeypatch, kind):
+    path = tmp_path / "3.msg"
+    path.write_bytes(msg(3))
+    monkeypatch.setattr(sources, "msg_is_private", lambda data: False)
+    monkeypatch.setattr(sources, "to_text", lambda data, suffix: "secret")
+    monkeypatch.setattr(sources, "MAIL_VERSION", "v2")
+    source = Source(type=kind, path=tmp_path)
+    assert pipeline.ingest_source(db, source) == 1
+    monkeypatch.undo()
+    monkeypatch.setattr(sources, "msg_is_private", lambda data: True)
+    pipeline.ingest_source(db, source)
+    assert titles(db) == []
