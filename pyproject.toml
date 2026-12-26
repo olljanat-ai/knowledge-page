@@ -1,0 +1,40 @@
+[project]
+name = "knowledge-page"
+version = "0.1.0"
+description = "Self-hosted second brain: index emails, documents and Git commits with any LLM"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.5",
+    "gitpython>=3.2.1",
+    "instructor>=1.18.0",
+    "jinja2>=3.1.6",
+    "litellm>=1.115.1",
+    "markdown-it-py>=4.4.0",
+    "markitdown[docx,outlook,pdf,pptx,xls,xlsx]>=0.1.10",
+    "pydantic>=2.14.4",
+    "python-multipart>=0.0.37",
+    "rapidfuzz>=4.0.1",
+    "semantic-text-splitter>=0.33.6",
+    "sqlite-vec>=0.1.9",
+    "typer>=0.30.1",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+kp = "knowledge_page.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "python-docx>=1.2.0",
+]
