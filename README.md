@@ -179,6 +179,4 @@ Emails start with `mid:` and commits with `git:<repository>:`.
 
 ## Develop
 
-```sh
-uv run pytest
-```
+`uv run pytest` runs the tests. For the rest, see [docs/development.md](docs/development.md).
