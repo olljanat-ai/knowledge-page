@@ -24,6 +24,9 @@ def msg(monkeypatch):
         def __exit__(self, *args):
             pass
 
+        def exists(self, name):
+            return False
+
         def openstream(self, name):
             assert name == "__properties_version1.0"
             rows = [(0x00170003, 6, 2, 0), (0x00360003, 6, self.value, 0)]
@@ -75,7 +78,7 @@ def test_msg_files(tmp_path, msg, monkeypatch):
         (tmp_path / f"{value}.msg").write_bytes(msg(value))
     for kind in ("email", "documents"):
         docs = [doc for _, _, read in sources.units(Source(type=kind, path=tmp_path)) for doc in read(None)]
-        assert [doc.private for doc in docs] == [False, True, True, True]
+        assert [doc.excluded for doc in docs] == [False, True, True, True]
         assert [doc.text for doc in docs] == ["text", "", "", ""]
 
 
@@ -92,7 +95,7 @@ def test_pst_uses_the_mark_that_the_eml_files_lack(tmp_path, msg, monkeypatch):
     (tmp_path / "old.pst").touch()
     [(_, _, read)] = sources.units(Source(type="email", path=tmp_path))
     docs = read(None)
-    assert [next(docs).private, next(docs).private] == [False, True]
+    assert [next(docs).excluded, next(docs).excluded] == [False, True]
     with pytest.raises(FileNotFoundError):  # no mark to read: stop, do not guess
         next(docs)
 

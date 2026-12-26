@@ -81,6 +81,27 @@ version stored it. This mark is the only thing that counts. Still indexed are a
 normal reply that quotes such a mail, mail that only has the word in its subject,
 and mail with a Microsoft Purview sensitivity label but without this mark.
 
+### Leave out mail by sender or title
+
+An `email` source can have filters, as lists of
+[regular expressions](https://docs.python.org/3/library/re.html#regular-expression-syntax):
+
+```toml
+[[source]]
+type = "email"
+path = "/sources/mail"
+exclude_sender = ['@newsletter\.example\.com', 'Payroll']
+exclude_title = ['^out of office', 'salary|palkka']
+```
+
+- A mail that matches any of them is never stored. Letter case does not matter.
+- The sender is matched as `Ann Lee <ann@example.com>`, so an expression can use the
+  name or the address. Without `^` or `$`, it matches anywhere in the text.
+- Use single quotes, or every `\` must be written twice.
+- A changed filter also reaches mail that is stored already: the next sync removes what
+  now matches, and brings back what no longer does.
+- Replies have titles like `RE: Salary`, so `^salary` misses them.
+
 ### Teams
 
 **Meeting transcripts:** download them from the meeting's recap in Teams as

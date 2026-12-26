@@ -32,6 +32,9 @@ embedding = { model = "ollama/embeddinggemma", api_base = "http://localhost:1143
 type = "email"
 path = "/home/me/mail-archive"
 space = "personal"
+# Leave out mail by sender or title. Regular expressions in single quotes, in any letter case.
+# exclude_sender = ['@newsletter\.example\.com', 'no-?reply@', 'Payroll']
+# exclude_title = ['^out of office', 'salary|palkka']
 
 [[source]]
 type = "documents"

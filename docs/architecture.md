@@ -108,7 +108,7 @@ machine or an LLM.
 - On a team server, MCP is served at `/mcp` and needs an Entra access token. Its
   signature, tenant, audience, expiry and scope are checked on every request, and
   the app roles in it are the spaces of the caller. Browser sessions do not work there.
-- Mail marked personal, private or confidential is dropped while it is read, before anything is stored.
+- Mail marked personal, private or confidential, or matched by a filter, is dropped while it is read, before anything is stored.
 - Cross-site POSTs and unknown Host headers are rejected.
 - The database holds everything in plain text: keep it on an encrypted disk.
 - The Teams sign-in is stored next to the database, readable by its owner only.

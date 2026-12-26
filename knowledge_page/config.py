@@ -1,4 +1,5 @@
 import os
+import re
 import tomllib
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -15,6 +16,9 @@ class Source(Strict):
     path: Path | None = None  # all but teams
     space: str = "personal"
     author: str = ""  # git only: name or address to keep, empty keeps everyone
+    # email only: leave out mail whose sender or title matches one of these, in any letter case
+    exclude_sender: list[re.Pattern[str]] = []
+    exclude_title: list[re.Pattern[str]] = []
     tenant: str = "organizations"  # teams only
     client_id: str = ""  # teams only: the Entra app registration
 
@@ -23,6 +27,8 @@ class Source(Strict):
         needed = "client_id" if self.type == "teams" else "path"
         if not getattr(self, needed):
             raise ValueError(f"A source of type {self.type} needs {needed}")
+        if self.type != "email" and (self.exclude_sender or self.exclude_title):
+            raise ValueError("exclude_sender and exclude_title work only for a source of type email")
         return self
 
 

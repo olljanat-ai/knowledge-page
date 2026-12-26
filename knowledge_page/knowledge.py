@@ -96,8 +96,8 @@ def link(db: sqlite3.Connection, doc_id: int, entity_id: int, by_llm: bool) -> N
 
 
 def ingest(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
-    """Save a document and link its people. A private one is removed if it was stored before."""
-    if doc.private:
+    """Save a document and link its people. An excluded one is removed if it was stored before."""
+    if doc.excluded:
         rows = db.execute("SELECT id FROM document WHERE space = ? AND uri = ?", (space, clean(doc.uri)))
         delete(db, [row["id"] for row in rows.fetchall()])
         return None

@@ -10,6 +10,7 @@ import hashlib
 import io
 import logging
 import mailbox
+import re
 import struct
 import subprocess
 import tempfile
@@ -109,6 +110,17 @@ def msg_is_private(data: bytes) -> bool:
     )
 
 
+def msg_text(data: bytes, *tags: str) -> str:
+    """The first of these text properties that a .msg file has."""
+    with olefile.OleFileIO(io.BytesIO(data)) as msg:
+        for tag in tags:
+            for kind, encoding in (("001F", "utf-16-le"), ("001E", "latin-1")):
+                name = f"__substg1.0_{tag}{kind}"
+                if msg.exists(name):
+                    return msg.openstream(name).read().decode(encoding, "replace").strip("\x00")
+    return ""
+
+
 # Documents
 
 
@@ -133,7 +145,7 @@ def read_document(path: Path) -> Iterator[Doc]:
         return
     data = path.read_bytes()
     if path.suffix.lower() == ".msg" and msg_is_private(data):
-        yield Doc(str(path), "document", path.name, "", private=True)
+        yield Doc(str(path), "document", path.name, "", excluded=True)
         return
     yield Doc(str(path), "document", path.name, to_text(data, path.suffix.lower()), date)
 
@@ -190,7 +202,7 @@ def parse_message(raw: bytes) -> Doc:
         date = None
     message_id = header("Message-ID").strip() or hashlib.sha256(raw).hexdigest()
     if header("Sensitivity").strip().casefold() in PRIVATE_MARKS:
-        return Doc(f"mid:{message_id}", "email", "", "", private=True)
+        return Doc(f"mid:{message_id}", "email", "", "", excluded=True)
     body = message.get_body(("plain", "html"))
     shown = [f"{name}: {header(name)}" for name in ("From", "To", "Cc", "Date") if header(name)]
     parts = ["\n".join(shown), part_text(body) if body else ""]
@@ -201,6 +213,7 @@ def parse_message(raw: bytes) -> Doc:
         title=header("Subject"),
         text="\n\n".join(part for part in parts if part),
         date=date,
+        sender=header("From"),
         # One header at a time: getaddresses drops everybody when one is empty or malformed.
         people=[
             person
@@ -239,12 +252,37 @@ def read_pst(path: Path) -> Iterator[Doc]:
                 continue
             for doc in parse_or_skip(file.read_bytes(), path):
                 # Fails when the .msg file is missing: better no mail than a private one.
-                doc.private = doc.private or msg_is_private(file.with_suffix(".msg").read_bytes())
+                doc.excluded = doc.excluded or msg_is_private(file.with_suffix(".msg").read_bytes())
                 yield doc
 
 
 def read_message(path: Path) -> Iterator[Doc]:
     yield from parse_or_skip(path.read_bytes(), path)
+
+
+def read_msg(path: Path) -> Iterator[Doc]:
+    data = path.read_bytes()
+    for doc in read_document(path):
+        if doc.excluded:
+            yield doc
+            continue
+        doc.title = msg_text(data, "0037") or doc.title
+        # The sender, and the person it was sent for. The internet address comes before the Exchange one.
+        people = (("0C1A", "5D01", "0C1F"), ("0042", "5D02", "0065"))
+        doc.sender = ", ".join(
+            f"{msg_text(data, name)} <{msg_text(data, *addresses)}>" for name, *addresses in people
+        )
+        yield doc
+
+
+def apply_filters(docs: Iterator[Doc], source: Source) -> Iterator[Doc]:
+    for doc in docs:
+        doc.excluded = doc.excluded or any(
+            re.search(pattern.pattern, text, re.IGNORECASE)
+            for patterns, text in ((source.exclude_sender, doc.sender), (source.exclude_title, doc.title))
+            for pattern in patterns
+        )
+        yield doc
 
 
 def is_mbox(path: Path) -> bool:
@@ -253,19 +291,26 @@ def is_mbox(path: Path) -> bool:
 
 
 def email_units(source: Source) -> Iterator[Unit]:
+    # In the stamp, so that a changed filter reaches the mail that is stored already.
+    version = MAIL_VERSION
+    if source.exclude_sender or source.exclude_title:
+        filters = [[each.pattern for each in every] for every in (source.exclude_sender, source.exclude_title)]
+        version += "-" + hashlib.sha256(repr(filters).encode()).hexdigest()[:12]
     for path in files(source.path):
         suffix = path.suffix.lower()
         if suffix == ".pst":
             read = read_pst
         elif suffix == ".msg":
-            read = read_document
+            read = read_msg
         elif suffix == ".eml" or path.parent.name in ("cur", "new"):  # Maildir
             read = read_message
         elif is_mbox(path):  # Thunderbird's mbox files have no suffix
             read = read_mbox
         else:
             continue
-        yield str(path), f"{stamp(path)}-{MAIL_VERSION}", lambda _, path=path, read=read: read(path)
+        yield str(path), f"{stamp(path)}-{version}", lambda _, path=path, read=read: apply_filters(
+            read(path), source
+        )
 
 
 # Git
