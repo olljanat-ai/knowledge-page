@@ -18,13 +18,28 @@ How it works: [docs/architecture.md](docs/architecture.md).
 cp knowledge.example.toml knowledge.toml   # set data, paths and api_base as compose.yaml says
 export KP_SOURCES=/path/to/my/archive      # mounted read-only as /sources
 docker compose up -d ollama
-docker compose exec ollama ollama pull llama3.1
-docker compose exec ollama ollama pull nomic-embed-text
+docker compose exec ollama ollama pull ministral-3:3b
+docker compose exec ollama ollama pull embeddinggemma
 docker compose up -d
 ```
 
 Open http://localhost:8000. Sync runs every hour; `docker compose logs -f sync`
 shows the progress. Files must be readable by user id 1000.
+
+### NVIDIA GPU
+
+Install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+(on Windows, Docker Desktop with WSL 2 has it built in), then run this once
+before the commands above:
+
+```sh
+export COMPOSE_FILE=compose.yaml:compose.gpu.yaml   # Windows: use ; instead of :
+```
+
+The default models are chosen for a 6 GB card, such as a laptop RTX 4050:
+`ministral-3:3b` and `embeddinggemma` need about 5 GB together. Keep
+`concurrency = 1`. `docker compose exec ollama ollama ps` must show `100% GPU`;
+if it does not, lower `num_ctx`.
 
 ## Run without containers
 
