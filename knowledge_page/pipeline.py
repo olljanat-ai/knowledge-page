@@ -120,10 +120,12 @@ def save_analysis(db: sqlite3.Connection, doc: sqlite3.Row, result: Analysis, ca
             return  # do not question the answers
         for item in result.questions[:2]:
             subject = item.subject.strip()
+            if not subject or subject.casefold() not in f"{doc['title']}\n{doc['text']}".casefold():
+                continue  # made up: an answer would never match a document
             answered = db.execute(
                 "SELECT 1 FROM document WHERE space = ? AND uri = ?", (doc["space"], f"answer:{subject}")
             ).fetchone()
-            if subject and not answered:
+            if not answered:
                 db.execute(
                     "INSERT OR IGNORE INTO question (space, subject, text, doc_id) VALUES (?, ?, ?, ?)",
                     (doc["space"], subject, item.question, doc["id"]),

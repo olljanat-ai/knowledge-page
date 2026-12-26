@@ -71,7 +71,10 @@ def test_whole_pipeline_over_http(db, server, tmp_path):
         + analysis(
             category="work",
             entities=[{"name": "Apollo", "kind": "Project"}],
-            questions=[{"subject": "Apollo", "question": "What is Apollo?"}],
+            questions=[
+                {"subject": "Apex", "question": "Not in the document"},
+                {"subject": "Apollo", "question": "What is Apollo?"},
+            ],
         )
         + "\n```",
     ]
@@ -83,7 +86,7 @@ def test_whole_pipeline_over_http(db, server, tmp_path):
     assert (entity["name"], entity["kind"], entity["space"]) == ("Apollo", "project", "work")
 
     # The answer reaches the LLM when the document is analysed again.
-    question = db.execute("SELECT * FROM question").fetchone()
+    [question] = db.execute("SELECT * FROM question").fetchall()
     pipeline.knowledge.answer(db, question, "The billing system")
     server.replies += [analysis(), analysis()]
     assert pipeline.analyse_pending(db, llm, cfg) == 2
