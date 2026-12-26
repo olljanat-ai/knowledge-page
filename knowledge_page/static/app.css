@@ -1,3 +1,5 @@
 pre { padding: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 h1, small { overflow-wrap: anywhere; }
 .grid > button { align-self: start; }
+nav form, nav button { margin: 0; }
+nav button { padding: .25rem .75rem; }

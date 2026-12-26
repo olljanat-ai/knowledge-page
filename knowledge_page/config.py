@@ -33,12 +33,42 @@ class LLM(Strict):
     concurrency: int = Field(1, ge=1)
 
 
+GUID = r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+
+
+class Microsoft(Strict):
+    """Sign-in for a team server. The tenant is an id, so that no other tenant can sign in."""
+
+    tenant: str = Field(pattern=GUID)
+    client_id: str = Field(pattern=GUID)
+    client_secret_file: Path
+    public_url: str = Field(pattern=r"^https://[A-Za-z0-9.-]+(:\d+)?$")
+
+    @property
+    def authority(self) -> str:
+        return f"https://login.microsoftonline.com/{self.tenant}"
+
+    @property
+    def issuer(self) -> str:
+        return f"{self.authority}/v2.0"
+
+    @property
+    def resource(self) -> str:
+        """The MCP address. Entra needs the same text as the Application ID URI."""
+        return f"{self.public_url}/mcp"
+
+    @property
+    def scope(self) -> str:
+        return f"{self.resource}/knowledge.read"
+
+
 class Config(Strict):
     data: Path = Path("data")
     categories: list[str] = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
     llm: LLM = LLM()
     source: list[Source] = []
+    microsoft: Microsoft | None = None
 
     @property
     def teams_cache(self) -> Path:

@@ -7,7 +7,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from knowledge_page import knowledge
+from knowledge_page import knowledge, store
 from knowledge_page.config import Config
 from knowledge_page.mcp_server import PAGE, create_server
 from knowledge_page.store import Doc
@@ -28,7 +28,7 @@ def call(db, tmp_path):
             knowledge.ingest(db, space, doc)
 
     def run(tool, spaces=("work",), **arguments):
-        server = create_server(Config(data=tmp_path / "data"), spaces and list(spaces), NoEmbedding())
+        server = create_server(Config(data=tmp_path / "data"), (lambda _: list(spaces)) if spaces else store.spaces, NoEmbedding())
 
         async def go():
             async with Client(server) as client:

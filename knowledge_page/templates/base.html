@@ -16,6 +16,7 @@
         <li><a href="/entities">Map</a></li>
         <li><a href="/questions">Questions{% if waiting %} ({{ waiting }}){% endif %}</a></li>
         {% if user.name %}<li>{{ user.name }}</li>{% endif %}
+        {% if entra %}<li><form method="post" action="/auth/logout"><button class="outline">Sign out</button></form></li>{% endif %}
       </ul>
     </nav>
   </header>

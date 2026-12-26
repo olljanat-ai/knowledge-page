@@ -1,7 +1,9 @@
 """The web page. No JavaScript: every page is rendered on the server."""
 
 import logging
-from collections.abc import Iterator
+import time
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, closing
 from dataclasses import dataclass
 from pathlib import Path
 from sqlite3 import Connection, Row
@@ -15,11 +17,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 from markupsafe import Markup
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.transport_security import TransportSecuritySettings
+from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import assistant, knowledge, store, users
+from . import assistant, knowledge, microsoft, store, users
 from .config import Config
 from .llm import Client
+from .mcp_server import create_server
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
@@ -48,8 +54,32 @@ class Viewer:
 
 def create_app(config: Config, llm: Client | None = None) -> FastAPI:
     llm = llm or Client(config.llm)
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts, www_redirect=False)
+    entra = config.microsoft
+    hosts = config.allowed_hosts + ([urlsplit(entra.public_url).hostname] if entra else [])
+    mcp_server = entra and create_server(
+        config,
+        lambda _: get_access_token().claims.get("roles", []),
+        llm,
+        auth=microsoft.mcp_auth(entra),
+        token_verifier=microsoft.Verifier(entra),
+    )
+    # Stateless: every request is checked and answered on its own. Host and Origin are checked below.
+    mcp_app = mcp_server and mcp_server.streamable_http_app(
+        stateless_http=True,
+        json_response=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if mcp_server:
+            async with mcp_server.session_manager.run():
+                yield
+        else:
+            yield
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
     app.mount("/static", StaticFiles(directory=HERE / "static"))
     templates = Jinja2Templates(HERE / "templates")
     templates.env.filters["markdown"] = lambda text: Markup(markdown.render(text))
@@ -75,7 +105,17 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
 
     basic = HTTPBasic(auto_error=False)
 
-    def viewer(db: Database, given: Annotated[HTTPBasicCredentials | None, Depends(basic)]) -> Viewer:
+    def viewer(
+        request: Request, db: Database, given: Annotated[HTTPBasicCredentials | None, Depends(basic)]
+    ) -> Viewer:
+        if entra:
+            user = request.session.get("user")
+            if user and user["until"] > time.time():
+                return Viewer(user["name"], user["spaces"])
+            if request.method != "GET":
+                raise HTTPException(401, "Your session has ended. Open the page again to sign in.")
+            request.session["next"] = request.url.path
+            raise HTTPException(303, headers={"Location": "/auth/login"})
         if users.exist(db):
             spaces = users.login(db, given.username, given.password) if given else None
             if spaces is None:
@@ -90,7 +130,7 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
             f"SELECT count(*) FROM question WHERE NOT answered AND space IN ({store.marks(user.spaces)})",
             user.spaces,
         ).fetchone()[0]
-        context = {"user": user, "waiting": waiting, "categories": config.categories, **values}
+        context = {"user": user, "waiting": waiting, "categories": config.categories, "entra": entra, **values}
         return templates.TemplateResponse(request, name, context, status)
 
     def visible(db: Connection, user: Viewer, table: str, row_id: int) -> Row:
@@ -101,6 +141,38 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
         if row is None:
             raise HTTPException(404)
         return row
+
+    if entra:
+        sign_in = microsoft.SignIn(entra)
+        with closing(store.connect(config.data / "knowledge.db")) as db:
+            key = microsoft.session_key(db)
+        app.add_middleware(
+            SessionMiddleware, secret_key=key, session_cookie="__Host-session", https_only=True, same_site="lax"
+        )
+
+        @app.get("/auth/login")
+        def login(request: Request):
+            request.session["flow"] = flow = sign_in.start()
+            return RedirectResponse(flow["auth_uri"], 303)
+
+        @app.get("/auth/callback")
+        def callback(request: Request):
+            try:
+                user = sign_in.finish(request.session.pop("flow", {}), dict(request.query_params))
+            except (ValueError, KeyError) as error:
+                log.warning("Refused a sign-in: %s", error)
+                return PlainTextResponse("The sign-in failed. Open the page again.", 403)
+            if not user["spaces"]:
+                return PlainTextResponse(f"{user['name']} has no space here. Ask an administrator for a role.", 403)
+            # One leading slash, so that the address cannot lead to another site.
+            target = "/" + request.session.pop("next", "").lstrip("/\\")
+            request.session["user"] = user
+            return RedirectResponse(target, 303)
+
+        @app.post("/auth/logout")
+        def logout(request: Request):
+            request.session.clear()
+            return PlainTextResponse("You are signed out of the knowledge base.")
 
     @app.get("/")
     def home(request: Request, db: Database, user: User):
@@ -216,4 +288,6 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
         knowledge.answer(db, row, answer.strip(), user.name)
         return RedirectResponse("/questions", 303)
 
+    if mcp_app:
+        app.mount("/", mcp_app)  # last: it serves /mcp and its OAuth metadata, and nothing else
     return app

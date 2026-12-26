@@ -92,7 +92,7 @@ def serve(
     from .web import create_app
 
     config = load()
-    if not (allow_anonymous or is_loopback(host) or users.exist(database(config))):
+    if not (allow_anonymous or config.microsoft or is_loopback(host) or users.exist(database(config))):
         raise fail("Add a user first (kp user add), or everyone on the network can read your data")
     uvicorn.run(create_app(config), host=host, port=port)
 
@@ -106,7 +106,7 @@ def mcp(
     """Serve AI tools on this machine, read-only, over standard input and output (MCP)."""
     from .mcp_server import create_server
 
-    create_server(load(), space).run("stdio")
+    create_server(load(), (lambda _: space) if space else store.spaces).run("stdio")
 
 
 @app.command()
@@ -143,7 +143,10 @@ def user_add(
         raise fail("The name must not be empty or contain a colon")
     if len(password) < 12:
         raise fail("The password must have at least 12 characters")
-    users.save(database(load()), name, password, space)
+    config = load()
+    if config.microsoft:
+        raise fail("This server uses Microsoft sign-in: assign the app roles in Entra instead")
+    users.save(database(config), name, password, space)
     typer.echo(f"{name} can log in and sees: {', '.join(space)}")
 
 
