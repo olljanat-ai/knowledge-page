@@ -129,3 +129,15 @@ def test_entity_page_uses_the_text_not_the_summary(client, db, doc_id, llm):
     db.execute("UPDATE document SET summary = 'Wrong summary'")
     client.post("/entity/1/page")
     assert "Apollo is billing" in llm.prompt and "Wrong summary" not in llm.prompt
+
+
+def test_entity_page_covers_all_the_years(client, db, llm):
+    with db:
+        for number in range(200):  # 2011 to 2025, most of them recent
+            year = 2025 if number >= 60 else 2011 + number // 5
+            people = [("Ann Lee", "ann@example.com")]
+            knowledge.ingest(db, "work", Doc(f"m{number}", "email", f"T{number}", "x", f"{year}-01-01", people=people))
+    client.post("/entity/1/page")
+    dates = [line.split("(")[1][:4] for line in llm.prompt.splitlines() if line.startswith("[")]
+    assert len(dates) == 40 and dates == sorted(dates, reverse=True)
+    assert "2011" in dates and len(set(dates)) >= 5
