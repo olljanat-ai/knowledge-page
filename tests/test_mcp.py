@@ -15,6 +15,7 @@ from knowledge_page.store import Doc
 
 class NoEmbedding:
     embedding_model = "fake"
+    max_distance = 0.7
 
     def embed(self, texts):
         raise ConnectionError

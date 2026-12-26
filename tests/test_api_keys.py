@@ -15,7 +15,7 @@ def client(db, tmp_path):
     with db:
         for space in ("demo", "private"):
             knowledge.ingest(db, space, Doc("m", "email", f"In {space}", "budget"))
-    llm = SimpleNamespace(embedding_model="fake", embed=lambda texts: [][0])
+    llm = SimpleNamespace(embedding_model="fake", max_distance=0.7, embed=lambda texts: [][0])
     # Any host name, as with a tunnel.
     with TestClient(api_keys.create_app(Config(data=tmp_path / "data"), llm), base_url="https://x.devtunnels.ms") as c:
         yield c

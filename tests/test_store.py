@@ -58,3 +58,28 @@ def test_forget_removes_index_and_only_that_space(db):
 def test_broken_unicode_is_stored(db):
     add(db, "a", "bad \udcff and \x00 nul")
     assert len(store.search(db, ["work"], "nul")) == 1
+
+
+def test_weak_matches_are_left_out(db):
+    for uri in ("best", "near", "far"):
+        add(db, uri, f"text {uri}")
+    pending = store.pending_chunks(db, "m", 10)
+    # Cosine distances from the query: 0, 0.1 and 0.4.
+    vectors = [[1.0, 0.0], [0.9, 0.436], [0.6, 0.8]]
+    store.save_vectors(db, zip([row["id"] for row in pending], vectors))
+    assert titles(store.search(db, ["work"], "zebra", [1.0, 0.0], "m")) == ["best", "near"]
+    # Nothing is close: no result is better than a wrong one.
+    assert store.search(db, ["work"], "zebra", [-1.0, 0.1], "m") == []
+
+
+def test_common_words_alone_do_not_match(db):
+    add(db, "a", "when is the boiler serviced")
+    for i in range(8):
+        add(db, f"other {i}", f"this is the note number {i} and it is about the garden")
+    assert titles(store.search(db, ["work"], "when is the boiler serviced")) == ["a"]
+
+
+def test_changed_date_reaches_an_unchanged_document(db):
+    assert store.save_document(db, "work", Doc("a", "document", "a", "x", "2026-01-01")) is not None
+    assert store.save_document(db, "work", Doc("a", "document", "a", "x", "2025-05-14")) is None
+    assert db.execute("SELECT date FROM document").fetchone()["date"] == "2025-05-14"

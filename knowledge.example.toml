@@ -18,6 +18,8 @@ allowed_hosts = ["localhost", "127.0.0.1"]
 concurrency = 1 # documents analysed in parallel
 chat = { model = "ollama_chat/ministral-3:3b", api_base = "http://localhost:11434", num_ctx = 16384, max_tokens = 2000 }
 embedding = { model = "ollama/embeddinggemma", api_base = "http://localhost:11434" }
+# Search leaves out text further than this from the query. Raise it if another embedding model finds too little.
+# max_distance = 0.7
 
 # vLLM, LM Studio, llama.cpp or any other OpenAI-compatible server:
 # chat = { model = "openai/my-model", api_base = "http://gpu-server:8000/v1", api_key = "none" }

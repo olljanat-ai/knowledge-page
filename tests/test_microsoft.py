@@ -56,7 +56,7 @@ def client(db, tmp_path, monkeypatch):
         microsoft.jwt.PyJWKClient, "get_signing_key_from_jwt", lambda self, token: SimpleNamespace(key=KEY.public_key())
     )
     cfg = config.Config(data=tmp_path / "data", categories=["Work"], microsoft=settings(tmp_path))
-    llm = SimpleNamespace(embedding_model="fake", embed=lambda texts: [][0])
+    llm = SimpleNamespace(embedding_model="fake", max_distance=0.7, embed=lambda texts: [][0])
     with TestClient(create_app(cfg, llm), base_url=URL, follow_redirects=False) as client:
         yield client
 

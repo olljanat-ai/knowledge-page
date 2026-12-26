@@ -92,7 +92,7 @@ machine or an LLM.
 | MCP server | Official MCP Python SDK |
 | Microsoft sign-in / token checks | MSAL / PyJWT |
 | HTTPS | Caddy |
-| Web / CLI | FastAPI, Jinja2, Pico CSS / Typer |
+| Web / CLI | FastAPI, Jinja2, Pico CSS, Lucide icons, NetworkX (map layout) / Typer |
 
 ## Security
 

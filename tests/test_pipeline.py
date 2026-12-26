@@ -7,6 +7,7 @@ import pytest
 from knowledge_page import config, pipeline
 from knowledge_page.config import Config, Source
 from knowledge_page.llm import Client
+from knowledge_page.store import Doc
 
 
 @pytest.fixture
@@ -95,6 +96,7 @@ def test_whole_pipeline_over_http(db, server, tmp_path):
 
 class FakeLLM:
     embedding_model = "fake"
+    max_distance = 0.7
 
     def __init__(self, fail=()):
         self.fail = fail
@@ -144,3 +146,24 @@ def test_broken_file_is_retried_and_does_not_stop_the_rest(db, tmp_path):
 def test_entities_without_a_kind_are_accepted():
     result = pipeline.Analysis.model_validate({"summary": "S", "entities": ["Apollo", {"name": "Ann", "kind": "person"}]})
     assert [(e.name, e.kind) for e in result.entities] == [("Apollo", "topic"), ("Ann", "person")]
+
+
+def test_company_that_sends_mail_becomes_an_organization(db):
+    people = [("Fabrikam Hosting", "billing@fabrikam.example"), ("Ann Lee", "ann@example.com")]
+    with db:
+        pipeline.knowledge.ingest(db, "work", Doc("m", "email", "Invoice", "x", people=people))
+    found = [{"name": "Fabrikam Hosting", "kind": "organization"}, {"name": "Ann Lee", "kind": "topic"}]
+    found += [{"name": "1240.00 EUR"}, {"name": "14 June 2025"}]
+    row = db.execute("SELECT * FROM document").fetchone()
+    pipeline.save_analysis(db, row, pipeline.Analysis(summary="S", entities=found), [])
+    kinds = dict(tuple(each) for each in db.execute("SELECT name, kind FROM entity"))
+    assert kinds == {"Fabrikam Hosting": "organization", "Ann Lee": "person"}
+
+
+def test_ordinary_words_are_not_asked_about(db, tmp_path):
+    (tmp_path / "a.txt").write_text("The timeout needs KRT approval")
+    pipeline.ingest_source(db, Source(type="documents", path=tmp_path))
+    questions = [{"subject": word, "question": f"What is {word}?"} for word in ("timeout", "KRT")]
+    row = db.execute("SELECT * FROM document").fetchone()
+    pipeline.save_analysis(db, row, pipeline.Analysis(summary="S", questions=questions), [])
+    assert [each["subject"] for each in db.execute("SELECT subject FROM question")] == ["KRT"]

@@ -3,23 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}Knowledge{% endblock %}</title>
   <link rel="stylesheet" href="/static/pico.min.css">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-  <header class="container">
-    <nav aria-label="Main">
-      <ul><li><a href="/"><strong>Knowledge</strong></a></li></ul>
-      <ul>
-        <li><a href="/search">Documents</a></li>
-        <li><a href="/entities">Map</a></li>
-        <li><a href="/questions">Questions{% if waiting %} ({{ waiting }}){% endif %}</a></li>
-        {% if user.name %}<li>{{ user.name }}</li>{% endif %}
-        {% if entra %}<li><form method="post" action="/auth/logout"><button class="outline">Sign out</button></form></li>{% endif %}
-      </ul>
+  {% include "_icons.html" %}
+  <header class="bar">
+    <nav class="container" aria-label="Main">
+      <a class="brand" href="/">Knowledge</a>
+      <a href="/search" {{ 'aria-current="page"' | safe if request.url.path == "/search" }}>Documents</a>
+      <a href="/entities" {{ 'aria-current="page"' | safe if request.url.path == "/entities" }}>Map</a>
+      <a href="/questions" {{ 'aria-current="page"' | safe if request.url.path == "/questions" }}>Questions{% if waiting %} <span class="badge">{{ waiting }}</span>{% endif %}</a>
+      {% if user.name %}<span class="user">{{ user.name }}</span>{% endif %}
+      {% if entra %}<form method="post" action="/auth/logout"><button>Sign out</button></form>{% endif %}
     </nav>
   </header>
+  {% block hero %}{% endblock %}
   <main class="container">{% block main %}{% endblock %}</main>
 </body>
 </html>

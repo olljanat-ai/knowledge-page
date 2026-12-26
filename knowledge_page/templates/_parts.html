@@ -1,8 +1,10 @@
+{% macro icon(kind) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ kind }}"/></svg>{% endmacro %}
+
 {% macro search_form(user, categories, q="", space="", category="") %}
-<form action="/search">
-  <label for="q">Ask or search</label>
+<form class="ask" action="/search">
+  <label for="q">Ask a question, or type words to search for</label>
   <input id="q" name="q" type="search" value="{{ q }}" required>
-  <div class="grid">
+  <div class="controls">
     {% if user.spaces | length > 1 %}
     <select name="space" aria-label="Space">
       <option value="">All spaces</option>
@@ -20,13 +22,42 @@
 {% endmacro %}
 
 {% macro documents(docs) %}
-{% for doc in docs %}
-<article>
-  <a href="/doc/{{ doc.id }}"><strong>{{ doc.title }}</strong></a>
-  <br><small>{{ doc.kind }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}{% if doc.category %} · {{ doc.category }}{% endif %}</small>
-  <p>{{ doc.summary or doc.chunk | truncate(300) }}</p>
-</article>
+{% if docs %}
+<ul class="docs">
+  {% for doc in docs %}
+  <li>
+    {% if doc.number %}<span class="number">{{ doc.number }}</span>{% else %}{{ icon(doc.kind) }}{% endif %}
+    <div>
+      <a href="/doc/{{ doc.id }}">{{ doc.title }}</a>
+      <p>{{ doc.summary or doc.chunk | truncate(300) }}</p>
+      <small>{{ doc.kind | capitalize }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}{% if doc.category %} · {{ doc.category }}{% endif %}</small>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
 {% else %}
-<p>No documents.</p>
-{% endfor %}
+<p>No documents match.</p>
+{% endif %}
+{% endmacro %}
+
+{% macro map(drawing, label, current=None) %}
+<figure class="map">
+  <svg viewBox="0 0 {{ drawing.width }} {{ drawing.height }}" role="group" aria-label="{{ label }}">
+    {% for a, b in drawing.links %}<line x1="{{ a.x }}" y1="{{ a.y }}" x2="{{ b.x }}" y2="{{ b.y }}"/>{% endfor %}
+    {% for node in drawing.nodes %}
+    <a href="/entity/{{ node.id }}" class="{{ node.kind }}{{ ' current' if node.id == current }}">
+      <title>{{ node.name }}: {{ node.kind }}, {{ node.count }} document{{ "s" if node.count != 1 }}</title>
+      <circle cx="{{ node.x }}" cy="{{ node.y }}" r="{{ node.r }}"/>
+      <use href="#i-{{ node.kind }}" x="{{ node.x - node.r * 0.6 }}" y="{{ node.y - node.r * 0.6 }}" width="{{ node.r * 1.2 }}" height="{{ node.r * 1.2 }}"/>
+      <text x="{{ node.x }}" y="{{ node.y + node.r + 15 }}">{{ node.label }}</text>
+    </a>
+    {% endfor %}
+  </svg>
+</figure>
+{% endmacro %}
+
+{% macro legend(kinds) %}
+<ul class="legend" aria-label="Kinds">
+  {% for kind in kinds %}<li class="{{ kind }}"><span class="dot">{{ icon(kind) }}</span>{{ kind | capitalize }}</li>{% endfor %}
+</ul>
 {% endmacro %}

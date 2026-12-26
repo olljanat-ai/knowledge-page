@@ -1,20 +1,36 @@
 {% extends "base.html" %}
+{% from "_parts.html" import icon %}
 {% block title %}{{ doc.title }}{% endblock %}
 {% block main %}
-<h1>{{ doc.title }}</h1>
-<p><small>{{ doc.kind }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }} · {{ doc.uri }}</small></p>
-{% if doc.summary %}<p>{{ doc.summary }}</p>{% endif %}
-<form method="post" action="/doc/{{ doc.id }}/category">
-  <fieldset role="group">
-    <select name="category" aria-label="Category" required>
-      <option value="">Not categorised</option>
-      {% for name in categories %}<option {{ "selected" if name == doc.category }}>{{ name }}</option>{% endfor %}
-    </select>
-    <button>Save</button>
-  </fieldset>
-</form>
-{% if entities %}
-<p>{% for entity in entities %}<a href="/entity/{{ entity.id }}">{{ entity.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
-{% endif %}
-<pre>{{ doc.text }}</pre>
+<div class="title">
+  {{ icon(doc.kind) }}
+  <div>
+    <h1>{{ doc.title }}</h1>
+    <small>{{ doc.kind | capitalize }} · {{ (doc.date or "undated")[:10] }} · {{ doc.space }}</small>
+  </div>
+</div>
+<div class="columns">
+  <article class="source {{ doc.kind }}">{{ doc.text }}</article>
+  <aside>
+    {% if doc.summary %}<h2>Summary</h2><p>{{ doc.summary }}</p>{% endif %}
+    {% if entities %}
+    <h2>Mentions</h2>
+    <ul class="chips">
+      {% for entity in entities %}<li><a class="{{ entity.kind }}" href="/entity/{{ entity.id }}"><span class="dot">{{ icon(entity.kind) }}</span>{{ entity.name }}</a></li>{% endfor %}
+    </ul>
+    {% endif %}
+    <h2>Category</h2>
+    <form method="post" action="/doc/{{ doc.id }}/category">
+      <fieldset role="group">
+        <select name="category" aria-label="Category" required>
+          <option value="">Not categorised</option>
+          {% for name in categories %}<option {{ "selected" if name == doc.category }}>{{ name }}</option>{% endfor %}
+        </select>
+        <button>Save</button>
+      </fieldset>
+    </form>
+    <h2>Where it is</h2>
+    <p class="uri">{{ doc.uri }}</p>
+  </aside>
+</div>
 {% endblock %}

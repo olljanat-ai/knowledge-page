@@ -1,17 +1,25 @@
 {% extends "base.html" %}
-{% from "_parts.html" import documents %}
+{% from "_parts.html" import documents, map, icon %}
 {% block title %}{{ entity.name }}{% endblock %}
 {% block main %}
-<h1>{{ entity.name }}</h1>
-<p><small>{{ entity.kind }} · {{ entity.space }} · also: {{ aliases | map(attribute="key") | join(", ") }}</small></p>
-{% if entity.page %}<section>{{ entity.page | markdown }}</section>{% endif %}
-<form method="post" action="/entity/{{ entity.id }}/page">
-  <button class="secondary">{{ "Rewrite page" if entity.page else "Write page" }}</button>
-</form>
-{% if related %}
-<h2>Related</h2>
-<p>{% for item in related %}<a href="/entity/{{ item.id }}">{{ item.name }}</a> ({{ item.count }}){{ ", " if not loop.last }}{% endfor %}</p>
-{% endif %}
-<h2>Documents</h2>
-{{ documents(docs) }}
+<div class="title {{ entity.kind }}">
+  <span class="dot">{{ icon(entity.kind) }}</span>
+  <div>
+    <h1>{{ entity.name }}</h1>
+    <small>{{ entity.kind | capitalize }} · {{ entity.space }}{% if aliases %} · also: {{ aliases | join(", ") }}{% endif %}</small>
+  </div>
+</div>
+{% if drawing %}{{ map(drawing, "What " ~ entity.name ~ " is connected to", entity.id) }}{% endif %}
+<div class="columns">
+  <section class="prose">
+    {% if entity.page %}{{ entity.page | markdown }}{% else %}<p>There is no page about {{ entity.name }} yet. The LLM can write one from the documents.</p>{% endif %}
+    <form method="post" action="/entity/{{ entity.id }}/page">
+      <button class="{{ 'secondary' if entity.page }}">{{ "Rewrite page" if entity.page else "Write page" }}</button>
+    </form>
+  </section>
+  <section>
+    <h2>Documents</h2>
+    {{ documents(docs) }}
+  </section>
+</div>
 {% endblock %}

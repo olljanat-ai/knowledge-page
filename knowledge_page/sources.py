@@ -55,6 +55,7 @@ MAX_BYTES = 50_000_000
 PRIVATE_MARKS = {"personal", "private", "company-confidential", "confidential"}
 # Part of the stamp of all mail. Raise it when a change here must reach mail that is stored already.
 MAIL_VERSION = "v3"
+DOCUMENT_VERSION = "d2"  # the same for documents
 
 
 @cache
@@ -137,8 +138,23 @@ def read_transcript(path: Path) -> tuple[str, list[str]]:
     return "\n".join(lines), [name for name in dict.fromkeys(speakers) if name]
 
 
+def date_in(name: str) -> str | None:
+    """The date in a file name: 2025-05-14, 20250514 or 14.5.2025."""
+    for pattern, order in (
+        (r"(?<!\d)((?:19|20)\d\d)([-_.]?)(\d\d)\2(\d\d)(?!\d)", (1, 3, 4)),
+        (r"(?<!\d)(\d\d?)\.(\d\d?)\.((?:19|20)\d\d)(?!\d)", (3, 2, 1)),
+    ):
+        for match in re.finditer(pattern, name):
+            try:
+                return iso(datetime(*(int(match[group]) for group in order)))
+            except ValueError:
+                pass  # digits that are not a date
+    return None
+
+
 def read_document(path: Path) -> Iterator[Doc]:
-    date = iso(datetime.fromtimestamp(path.stat().st_mtime, UTC))
+    # The file's own date is often only when it was copied.
+    date = date_in(path.stem) or iso(datetime.fromtimestamp(path.stat().st_mtime, UTC))
     if path.suffix.lower() == ".vtt":
         text, speakers = read_transcript(path)
         yield Doc(str(path), "meeting", path.stem, text, date, [(name, "") for name in speakers])
@@ -157,8 +173,8 @@ def document_units(source: Source) -> Iterator[Unit]:
         if path.stat().st_size > MAX_BYTES:
             log.warning("Skipped %s: larger than %d MB", path, MAX_BYTES // 1_000_000)
             continue
-        version = f"-{MAIL_VERSION}" if path.suffix.lower() == ".msg" else ""
-        yield str(path), stamp(path) + version, lambda _, path=path: read_document(path)
+        version = MAIL_VERSION if path.suffix.lower() == ".msg" else DOCUMENT_VERSION
+        yield str(path), f"{stamp(path)}-{version}", lambda _, path=path: read_document(path)
 
 
 # Email

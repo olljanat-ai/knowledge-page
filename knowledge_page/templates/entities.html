@@ -1,24 +1,33 @@
 {% extends "base.html" %}
+{% from "_parts.html" import map, legend, icon %}
 {% block title %}Map{% endblock %}
 {% block main %}
-<form>
-  <fieldset role="group">
-    <input name="q" type="search" aria-label="Name" placeholder="Name" value="{{ q }}">
-    <select name="kind" aria-label="Kind">
-      <option value="">All kinds</option>
-      {% for row in kinds %}<option {{ "selected" if row.kind == kind }}>{{ row.kind }}</option>{% endfor %}
-    </select>
-    <button>Filter</button>
-  </fieldset>
+<h1>Map</h1>
+<form class="filter">
+  <input name="q" type="search" aria-label="Name" placeholder="Name" value="{{ q }}">
+  <select name="kind" aria-label="Kind">
+    <option value="">All kinds</option>
+    {% for row in kinds %}<option {{ "selected" if row.kind == kind }}>{{ row.kind }}</option>{% endfor %}
+  </select>
+  <button>Filter</button>
 </form>
-<table>
+{% if drawing %}
+{{ legend(kinds | map(attribute="kind")) }}
+{{ map(drawing, "People, projects and topics that share documents") }}
+<p><small>The {{ drawing.nodes | length }} with the most documents. A line joins those that share many of them. The table below has them all.</small></p>
+{% endif %}
+<div class="table"><table>
   <thead><tr><th>Name</th><th>Kind</th><th>Space</th><th>Documents</th></tr></thead>
   <tbody>
     {% for entity in entities %}
-    <tr><td><a href="/entity/{{ entity.id }}">{{ entity.name }}</a></td><td>{{ entity.kind }}</td><td>{{ entity.space }}</td><td>{{ entity.count }}</td></tr>
+    <tr>
+      <td><a href="/entity/{{ entity.id }}">{{ entity.name }}</a></td>
+      <td class="{{ entity.kind }}"><span class="dot">{{ icon(entity.kind) }}</span>{{ entity.kind | capitalize }}</td>
+      <td>{{ entity.space }}</td><td>{{ entity.count }}</td>
+    </tr>
     {% else %}
     <tr><td colspan="4">Nothing found.</td></tr>
     {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endblock %}

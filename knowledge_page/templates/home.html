@@ -1,13 +1,43 @@
 {% extends "base.html" %}
-{% from "_parts.html" import search_form %}
+{% from "_parts.html" import search_form, documents, map, icon %}
+{% block hero %}
+<div class="hero"><div class="container">
+  <h1>What do you want to know?</h1>
+  {{ search_form(user, categories) }}
+</div></div>
+{% endblock %}
 {% block main %}
-{{ search_form(user, categories) }}
-<h2>Categories</h2>
-<ul>
-  {% for row in counts %}
-  <li>{% if row.category %}<a href="/search?category={{ row.category | urlencode }}">{{ row.category }}</a>{% else %}Not categorised yet{% endif %} ({{ row.count }})</li>
-  {% else %}
-  <li>Nothing is indexed yet. Run <code>kp sync</code>.</li>
-  {% endfor %}
-</ul>
+{% if not docs %}
+<p>Nothing is indexed yet. Run <code>kp sync</code>.</p>
+{% else %}
+{% if waiting %}
+<a class="notice" href="/questions">{{ icon("question") }} <span><strong>{{ waiting }} question{{ "s" if waiting != 1 }} for you.</strong> Your answers make the map and the answers better.</span></a>
+{% endif %}
+{% if drawing %}
+<section>
+  <h2>How it connects</h2>
+  {{ map(drawing, "The most connected people, projects and topics") }}
+  <a href="/entities">Open the full map</a>
+</section>
+{% endif %}
+<div class="columns">
+  <section>
+    <h2>Newest documents</h2>
+    {{ documents(docs) }}
+    <a href="/search">All documents</a>
+  </section>
+  <section>
+    <h2>Categories</h2>
+    <ul class="bars">
+      {% for row in counts %}
+      <li>
+        {% if row.category %}<a href="/search?category={{ row.category | urlencode }}">{{ row.category }}</a>{% else %}<span>Not categorised yet</span>{% endif %}
+        <span>{{ row.count }}</span>
+        <progress value="{{ row.count }}" max="{{ counts[0].count }}" aria-hidden="true"></progress>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endif %}
 {% endblock %}

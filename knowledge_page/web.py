@@ -21,7 +21,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import assistant, knowledge, microsoft, store, users
+from . import assistant, graph, knowledge, microsoft, store, users
 from .config import Config
 from .llm import Client
 from .mcp_server import caller_spaces, create_server
@@ -33,7 +33,7 @@ HERE = Path(__file__).parent
 markdown = MarkdownIt("js-default").disable("image")
 
 HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self' data:; "
+    "Content-Security-Policy": "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; "
     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
@@ -180,7 +180,13 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
             WHERE space IN ({store.marks(user.spaces)}) GROUP BY category ORDER BY count DESC""",
             user.spaces,
         ).fetchall()
-        return render(request, db, user, "home.html", counts=counts)
+        docs = db.execute(
+            f"""SELECT *, substr(text, 1, 300) AS chunk FROM document
+            WHERE space IN ({store.marks(user.spaces)}) ORDER BY date DESC LIMIT 6""",
+            user.spaces,
+        ).fetchall()
+        drawing = graph.draw(db, graph.top(db, user.spaces, limit=24))
+        return render(request, db, user, "home.html", counts=counts, docs=docs, drawing=drawing)
 
     @app.get("/search")
     def search(request: Request, db: Database, user: User, q: str = "", space: str = "", category: str = ""):
@@ -208,12 +214,11 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
         category: Annotated[str, Form()] = "",
     ):
         try:
-            answer, rows = assistant.ask(db, llm, user.scope(space), q, category)
+            answer, docs = assistant.ask(db, llm, user.scope(space), q, category)
             status = 200
         except Exception:
             log.exception("The LLM did not answer")
-            answer, rows, status = "The LLM did not answer. The server log has the reason.", [], 502
-        docs = list({row["id"]: row for row in rows}.values())
+            answer, docs, status = "The LLM did not answer. The server log has the reason.", [], 502
         return render(
             request, db, user, "results.html", status,
             answer=answer, docs=docs, q=q, space=space, category=category,
@@ -250,15 +255,18 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
             f"SELECT DISTINCT kind FROM entity WHERE space IN ({store.marks(user.spaces)}) ORDER BY kind",
             user.spaces,
         ).fetchall()
-        return render(request, db, user, "entities.html", entities=rows, kinds=kinds, q=q, kind=kind)
+        drawing = graph.draw(db, rows[:40])
+        return render(request, db, user, "entities.html", entities=rows, kinds=kinds, q=q, kind=kind, drawing=drawing)
 
     @app.get("/entity/{entity_id}")
     def entity(request: Request, db: Database, user: User, entity_id: int):
         row = visible(db, user, "entity", entity_id)
-        aliases = knowledge.aliases(db, entity_id)
+        keys = [each["key"] for each in knowledge.aliases(db, entity_id)]
+        aliases = [key for key in keys if key != knowledge.key(row["name"])]
         docs = knowledge.documents(db, entity_id, 100)
-        related = knowledge.related(db, entity_id)
-        return render(request, db, user, "entity.html", entity=row, aliases=aliases, docs=docs, related=related)
+        near = [each["id"] for each in knowledge.related(db, entity_id)[:16]]
+        drawing = graph.around(db, [entity_id, *near])
+        return render(request, db, user, "entity.html", entity=row, aliases=aliases, docs=docs, drawing=drawing)
 
     @app.post("/entity/{entity_id}/page")
     def write_page(db: Database, user: User, entity_id: int):

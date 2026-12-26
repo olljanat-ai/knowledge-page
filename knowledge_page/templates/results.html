@@ -4,8 +4,18 @@
 {% block main %}
 {{ search_form(user, categories, q, space, category) }}
 {% if answer is defined %}
-<section>{{ answer | markdown }}</section>
-<h2>Sources</h2>
+<section class="answer prose">{{ answer | markdown }}</section>
+{% set cited = docs | selectattr("cited") | list %}
+{% set others = docs | rejectattr("cited") | list %}
+{% if cited %}<h2>Sources</h2>{{ documents(cited) }}{% endif %}
+{% if others %}
+<details {{ "open" if not cited }}>
+  <summary>Also read, but not cited ({{ others | length }})</summary>
+  {{ documents(others) }}
+</details>
 {% endif %}
+{% else %}
+<h1>{% if q %}{{ docs | length }} result{{ "s" if docs | length != 1 }} for “{{ q }}”{% else %}{{ category or "Documents" }}{% endif %}</h1>
 {{ documents(docs) }}
+{% endif %}
 {% endblock %}

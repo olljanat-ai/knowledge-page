@@ -125,3 +125,26 @@ def test_git_filters_author_and_reads_only_new_commits(tmp_path):
     assert "Details" in doc.text and doc.text.endswith("a.py")
     assert [doc.title for doc in read(everyone, first)] == ["tool: Add b.py"]
     assert len(read(everyone, "0" * 40)) == 2  # rewritten history
+
+
+@pytest.mark.parametrize(
+    "name, date",
+    [
+        ("Apollo weekly 2025-05-14", "2025-05-14"),
+        ("scan_20250514_0930", "2025-05-14"),
+        ("Pöytäkirja 4.5.2025", "2025-05-04"),
+        ("invoice 20251399", None),
+        ("order 120250514", None),
+        ("notes 2025", None),
+    ],
+)
+def test_date_in_file_name(name, date):
+    found = sources.date_in(name)
+    assert (found and found[:10]) == date
+
+
+def test_file_name_date_beats_the_file_date(tmp_path):
+    path = tmp_path / "Weekly 2025-05-14.txt"
+    path.write_text("x")
+    [doc] = sources.read_document(path)
+    assert doc.date.startswith("2025-05-14")

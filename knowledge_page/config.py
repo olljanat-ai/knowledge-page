@@ -36,6 +36,8 @@ class LLM(Strict):
     # Passed to LiteLLM as they are: model, api_base, temperature, timeout ...
     chat: dict[str, Any] = {"model": "ollama_chat/ministral-3:3b", "num_ctx": 16384, "max_tokens": 2000}
     embedding: dict[str, Any] = {"model": "ollama/embeddinggemma"}
+    # Search leaves out text further than this from the query, as cosine distance. Fits embeddinggemma.
+    max_distance: float = Field(0.7, gt=0, le=2)
     concurrency: int = Field(1, ge=1)
 
 

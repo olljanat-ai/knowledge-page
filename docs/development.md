@@ -73,7 +73,8 @@ The paths and addresses in `knowledge.toml` differ there: see the comment in `co
 | `knowledge.py` | People and topics, merging, and the questions |
 | `pipeline.py` | The steps of `kp sync`, and the analysis prompt |
 | `llm.py`, `assistant.py` | LLM calls, and the prompts for answers and pages |
-| `web.py`, `templates/` | The web page |
+| `web.py`, `templates/`, `static/` | The web page, without JavaScript |
+| `graph.py` | The map, drawn as SVG |
 | `mcp_server.py`, `api_keys.py` | The MCP tools, and MCP with API keys |
 | `microsoft.py`, `users.py` | Entra sign-in, and password logins |
 
@@ -89,6 +90,6 @@ The design and its reasons are in [architecture.md](architecture.md).
 - **New source type:** add a function that yields units to `sources.py`, and its name to
   `Source.type` in `config.py`.
 - **Changed mail reading** that must reach mail that is already stored: raise
-  `MAIL_VERSION` in `sources.py`.
+  `MAIL_VERSION` in `sources.py`, or `DOCUMENT_VERSION` for documents.
 - **Changed schema:** a new table appears by itself, but there are no migrations. A new
   column needs an `ALTER TABLE`, or a fresh database.

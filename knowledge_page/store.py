@@ -94,6 +94,12 @@ CREATE TABLE IF NOT EXISTS member (
 
 splitter = TextSplitter(1500, overlap=150)
 
+# Weak matches are left out, measured with embeddinggemma and nomic-embed-text: relevant text
+# was within this cosine distance of the best match, and unrelated text was further away.
+NEAR_BEST = 0.15
+# A keyword match must have this share of the best score. Words like "the" and "is" have less.
+KEYWORD_SHARE = 0.1
+
 
 @dataclass
 class Doc:
@@ -138,9 +144,11 @@ def save_document(db: sqlite3.Connection, space: str, doc: Doc) -> int | None:
     """Insert or update a document. Returns its id, or None if it is unchanged."""
     title, text = clean(doc.title).strip() or "(untitled)", clean(doc.text)
     old = db.execute(
-        "SELECT id, title, text FROM document WHERE space = ? AND uri = ?", (space, doc.uri)
+        "SELECT id, title, text, date FROM document WHERE space = ? AND uri = ?", (space, doc.uri)
     ).fetchone()
     if old and (old["title"], old["text"]) == (title, text):
+        if old["date"] != doc.date:
+            db.execute("UPDATE document SET date = ? WHERE id = ?", (doc.date, old["id"]))
         return None
     doc_id = db.execute(
         """INSERT INTO document (space, uri, kind, title, date, text) VALUES (?, ?, ?, ?, ?, ?)
@@ -216,6 +224,7 @@ def search(
     model: str = "",
     category: str = "",
     limit: int = 20,
+    max_distance: float = 0.7,
 ) -> list[sqlite3.Row]:
     """Best chunks by reciprocal rank fusion of keyword and vector search."""
     where = f"d.space IN ({marks(spaces)}) AND (? = '' OR d.category = ?)"
@@ -223,25 +232,26 @@ def search(
     rankings = []
     # Prefix match, so that inflected words are found too.
     if words := re.findall(r"\w+", query):
-        rankings.append(
-            db.execute(
-                f"""SELECT c.id FROM chunk_fts f JOIN chunk c ON c.id = f.rowid
-                JOIN document d ON d.id = c.doc_id
-                WHERE chunk_fts MATCH ? AND {where} ORDER BY bm25(chunk_fts) LIMIT 50""",
-                (" OR ".join(f'"{word}"*' for word in words), *scope),
-            ).fetchall()
-        )
+        rows = db.execute(
+            f"""SELECT c.id, bm25(chunk_fts) AS score
+            FROM chunk_fts f JOIN chunk c ON c.id = f.rowid JOIN document d ON d.id = c.doc_id
+            WHERE chunk_fts MATCH ? AND {where} ORDER BY score LIMIT 50""",
+            (" OR ".join(f'"{word}"*' for word in words), *scope),
+        ).fetchall()
+        # Scores are negative, and the lowest is the best.
+        rankings.append([row for row in rows if row["score"] <= rows[0]["score"] * KEYWORD_SHARE])
     # shortcut: scans every vector in scope, use a vector index past ~500k chunks
     stored = db.execute("SELECT value FROM meta WHERE key = 'embedding_model'").fetchone()
     if vector and stored and stored["value"] == model:
-        rankings.append(
-            db.execute(
-                f"""SELECT c.id FROM chunk_vec v JOIN chunk c ON c.id = v.chunk_id
-                JOIN document d ON d.id = c.doc_id WHERE {where}
-                ORDER BY vec_distance_cosine(v.embedding, ?) LIMIT 50""",
-                (*scope, sqlite_vec.serialize_float32(vector)),
-            ).fetchall()
-        )
+        rows = db.execute(
+            f"""SELECT c.id, vec_distance_cosine(v.embedding, ?) AS distance
+            FROM chunk_vec v JOIN chunk c ON c.id = v.chunk_id JOIN document d ON d.id = c.doc_id
+            WHERE {where} ORDER BY distance LIMIT 50""",
+            (sqlite_vec.serialize_float32(vector), *scope),
+        ).fetchall()
+        if rows:
+            furthest = min(max_distance, rows[0]["distance"] + NEAR_BEST)
+            rankings.append([row for row in rows if row["distance"] <= furthest])
     scores: dict[int, float] = defaultdict(float)
     for ranking in rankings:
         for rank, row in enumerate(ranking):

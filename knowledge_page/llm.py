@@ -29,6 +29,7 @@ class Client:
     def __init__(self, settings: config.LLM):
         self.settings = settings
         self.embedding_model: str = settings.embedding["model"]
+        self.max_distance = settings.max_distance
 
     def chat(self, system: str, user: str) -> str:
         reply = litellm.completion(messages=messages(system, user), **self.settings.chat)

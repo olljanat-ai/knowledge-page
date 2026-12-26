@@ -2,15 +2,16 @@
 {% block title %}Questions{% endblock %}
 {% block main %}
 <h1>Questions</h1>
+<p>The LLM could not work these out from the documents.</p>
 {% for question in questions %}
-<article>
+<article class="question">
   <form method="post" action="/questions/{{ question.id }}">
-    <p id="q{{ question.id }}">{{ question.text }}
+    <p><strong id="q{{ question.id }}">{{ question.text }}</strong>
       <br><small>{{ question.space }}{% if question.doc_id %} · <a href="/doc/{{ question.doc_id }}">{{ question.title }}</a>{% endif %}
       {% if question.entity_a %} · <a href="/entity/{{ question.entity_a }}">first</a> · <a href="/entity/{{ question.entity_b }}">second</a>{% endif %}</small>
     </p>
     {% if question.entity_a %}
-    <div class="grid">
+    <div class="controls">
       <button name="answer" value="yes" aria-describedby="q{{ question.id }}">Yes, merge them</button>
       <button name="answer" value="no" class="secondary" aria-describedby="q{{ question.id }}">No</button>
     </div>

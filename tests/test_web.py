@@ -9,6 +9,7 @@ from knowledge_page.web import create_app
 
 class FakeLLM:
     embedding_model = "fake"
+    max_distance = 0.7
     reply = "It is billing [1]."
 
     def embed(self, texts):
@@ -98,3 +99,33 @@ def test_cross_site_post_and_unknown_host_are_refused(client, doc_id):
     assert client.post(url, data=data, headers={"Origin": "null"}).status_code == 403
     assert client.post(url, data=data, headers={"Origin": "http://testserver"}).status_code == 200
     assert client.get("/", headers={"Host": "evil.example"}).status_code == 400
+
+
+def test_sources_are_numbered_by_document_and_split_by_use(client, db, llm):
+    long = "budget line. " * 300  # several chunks of one document
+    with db:
+        first = knowledge.ingest(db, "work", Doc("a", "document", "Budget", long))
+        knowledge.ingest(db, "work", Doc("b", "document", "Other", "budget too"))
+    numbers = {}
+    for number in (1, 2):
+        llm.reply = f"See [{number}]."
+        page = client.post("/ask", data={"q": "budget"}).text
+        assert "[3]" not in llm.prompt
+        numbers[number] = page.split('class="number"')
+        assert page.count('class="number"') == 2 and "not cited (1)" in page
+    assert f'/doc/{first}">[' in "".join(numbers[1] + numbers[2])
+
+
+def test_map_is_drawn_without_inline_styles(client, doc_id):
+    for path in ("/", "/entities", "/entity/1"):
+        page = client.get(path).text
+        assert "<circle" in page and "<line" in page and "Ann Lee" in page
+        assert "style=" not in page  # the content security policy would drop it
+    for font in ("latin", "latin-ext"):
+        assert client.get(f"/static/schibsted-grotesk-{font}-wght-normal.woff2").status_code == 200
+
+
+def test_entity_page_uses_the_text_not_the_summary(client, db, doc_id, llm):
+    db.execute("UPDATE document SET summary = 'Wrong summary'")
+    client.post("/entity/1/page")
+    assert "Apollo is billing" in llm.prompt and "Wrong summary" not in llm.prompt
