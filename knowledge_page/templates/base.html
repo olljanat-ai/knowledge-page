@@ -15,6 +15,7 @@
       <a class="brand" href="/">Knowledge</a>
       <a href="/search" {{ 'aria-current="page"' | safe if request.url.path == "/search" }}>Documents</a>
       <a href="/entities" {{ 'aria-current="page"' | safe if request.url.path == "/entities" }}>Map</a>
+      <a href="/handover" {{ 'aria-current="page"' | safe if request.url.path == "/handover" }}>Handover</a>
       <a href="/questions" {{ 'aria-current="page"' | safe if request.url.path == "/questions" }}>Questions{% if waiting %} <span class="badge">{{ waiting }}</span>{% endif %}</a>
       {% if user.name %}<span class="user">{{ user.name }}</span>{% endif %}
       {% if entra %}<form method="post" action="/auth/logout"><button>Sign out</button></form>{% endif %}

@@ -3,6 +3,7 @@
 #   KP_CONFIG=examples/knowledge.toml uv run kp serve
 
 data = "data/example"
+me = ["Ann Lee"]
 categories = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
 
 [llm]

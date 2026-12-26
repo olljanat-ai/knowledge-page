@@ -45,8 +45,8 @@
   <svg viewBox="0 0 {{ drawing.width }} {{ drawing.height }}" role="group" aria-label="{{ label }}">
     {% for a, b in drawing.links %}<line x1="{{ a.x }}" y1="{{ a.y }}" x2="{{ b.x }}" y2="{{ b.y }}"/>{% endfor %}
     {% for node in drawing.nodes %}
-    <a href="/entity/{{ node.id }}" class="{{ node.kind }}{{ ' current' if node.id == current }}">
-      <title>{{ node.name }}: {{ node.kind }}, {{ node.count }} document{{ "s" if node.count != 1 }}</title>
+    <a href="/entity/{{ node.id }}" class="{{ node.kind }}{{ ' current' if node.id == current }}{{ ' deprecated' if node.deprecated }}">
+      <title>{{ node.name }}: {{ node.kind }}, {{ node.count }} document{{ "s" if node.count != 1 }}{{ ", deprecated" if node.deprecated }}</title>
       <circle cx="{{ node.x }}" cy="{{ node.y }}" r="{{ node.r }}"/>
       <use href="#i-{{ node.kind }}" x="{{ node.x - node.r * 0.6 }}" y="{{ node.y - node.r * 0.6 }}" width="{{ node.r * 1.2 }}" height="{{ node.r * 1.2 }}"/>
       <text x="{{ node.x }}" y="{{ node.y + node.r + 15 }}">{{ node.label }}</text>
@@ -54,6 +54,30 @@
     {% endfor %}
   </svg>
 </figure>
+{% endmacro %}
+
+{% macro where(location) %}{% if location.startswith(("https://", "http://")) %}<a href="{{ location }}" rel="noreferrer">{{ location }}</a>{% else %}{{ location }}{% endif %}{% endmacro %}
+
+{% macro topic_actions(entity, back) %}
+<div class="actions">
+  <details>
+    <summary>Refer to documentation</summary>
+    <form method="post" action="/entity/{{ entity.id }}/reference">
+      <input type="hidden" name="back" value="{{ back }}">
+      <label>Link or place <input name="location" required maxlength="1000" placeholder="https://wiki.example.com/apollo"></label>
+      <label>What is there (optional) <input name="note" maxlength="300" placeholder="Runbook and architecture"></label>
+      <button>Add reference</button>
+    </form>
+  </details>
+  <details>
+    <summary>Mark as deprecated</summary>
+    <form method="post" action="/entity/{{ entity.id }}/deprecate">
+      <input type="hidden" name="back" value="{{ back }}">
+      <label>Why, or what replaced it (optional) <input name="reason" maxlength="300" placeholder="Replaced by PostgreSQL in 2023"></label>
+      <button>Mark as deprecated</button>
+    </form>
+  </details>
+</div>
 {% endmacro %}
 
 {% macro legend(kinds) %}

@@ -7,7 +7,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from knowledge_page import knowledge, store
+from knowledge_page import handover, knowledge, store
 from knowledge_page.config import Config
 from knowledge_page.mcp_server import PAGE, create_server
 from knowledge_page.store import Doc
@@ -100,3 +100,14 @@ def test_kp_mcp_speaks_over_stdio(tmp_path):
     tools = asyncio.run(go())
     assert {tool.name for tool in tools} == {"search", "read_document", "read_entity"}
     assert all(tool.annotations.read_only_hint for tool in tools)
+
+
+def test_entity_tells_where_it_is_documented_and_that_it_is_deprecated(call, db):
+    [entity] = data(call("read_entity", name="Bob Ray"))
+    assert entity["deprecated"] is None and entity["documented_in"] == []
+    row = db.execute("SELECT * FROM entity WHERE name = 'Bob Ray' AND space = 'work'").fetchone()
+    handover.refer(db, row, "https://wiki.example.com", "All of it")
+    handover.deprecate(db, row["id"], "")
+    [entity] = data(call("read_entity", name="Bob Ray"))
+    assert entity["deprecated"] == "yes"
+    assert entity["documented_in"] == [{"location": "https://wiki.example.com", "note": "All of it"}]

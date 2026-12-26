@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager, closing
 from dataclasses import dataclass
 from pathlib import Path
 from sqlite3 import Connection, Row
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -21,7 +21,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import assistant, graph, knowledge, microsoft, store, users
+from . import assistant, graph, handover, knowledge, microsoft, store, users
 from .config import Config
 from .llm import Client
 from .mcp_server import caller_spaces, create_server
@@ -231,7 +231,8 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
             "SELECT e.* FROM entity e JOIN doc_entity ON entity_id = e.id WHERE doc_id = ? ORDER BY kind, name",
             (doc_id,),
         ).fetchall()
-        return render(request, db, user, "document.html", doc=doc, entities=entities)
+        location = handover.location(doc["uri"]) if doc["kind"] == "link" else ""
+        return render(request, db, user, "document.html", doc=doc, entities=entities, location=location)
 
     @app.post("/doc/{doc_id}/category")
     def set_category(db: Database, user: User, doc_id: int, category: Annotated[str, Form()]):
@@ -266,7 +267,62 @@ def create_app(config: Config, llm: Client | None = None) -> FastAPI:
         docs = knowledge.documents(db, entity_id, 100)
         near = [each["id"] for each in knowledge.related(db, entity_id)[:16]]
         drawing = graph.around(db, [entity_id, *near])
-        return render(request, db, user, "entity.html", entity=row, aliases=aliases, docs=docs, drawing=drawing)
+        old = [each for each in handover.deprecated(db, [row["space"]]) if each["id"] == entity_id]
+        return render(
+            request, db, user, "entity.html", entity=row, aliases=aliases, docs=docs, drawing=drawing,
+            references=handover.references(db, [row["space"]], entity_id), deprecated=old and old[0],
+        )  # fmt: skip
+
+    @app.get("/handover")
+    def handover_page(request: Request, db: Database, user: User):
+        references = handover.references(db, user.spaces)
+        deprecated = handover.deprecated(db, user.spaces)
+        documented = {each["entity_id"] for each in references} - {each["id"] for each in deprecated}
+        return render(
+            request, db, user, "handover.html", me=config.me, open=handover.topics(db, user.spaces, config.me),
+            references=references, deprecated=deprecated, documented=len(documented), shown=handover.SHOWN,
+        )  # fmt: skip
+
+    def back_to(back: str, entity_id: int) -> RedirectResponse:
+        return RedirectResponse("/handover" if back == "handover" else f"/entity/{entity_id}", 303)
+
+    Back = Annotated[Literal["handover", "entity"], Form()]
+    Note = Annotated[str, Form(max_length=300)]
+
+    @app.post("/entity/{entity_id}/reference")
+    def add_reference(
+        db: Database,
+        user: User,
+        entity_id: int,
+        location: Annotated[str, Form(min_length=1, max_length=1000)],
+        note: Note = "",
+        back: Back = "entity",
+    ):
+        row = visible(db, user, "entity", entity_id)
+        if not location.strip():
+            raise HTTPException(422, "The place is empty")
+        handover.refer(db, row, location.strip(), note.strip())
+        return back_to(back, entity_id)
+
+    @app.post("/reference/{doc_id}/remove")
+    def remove_reference(db: Database, user: User, doc_id: int):
+        if visible(db, user, "document", doc_id)["kind"] != "link":
+            raise HTTPException(404)
+        with db:
+            store.delete(db, [doc_id])
+        return RedirectResponse("/handover", 303)
+
+    @app.post("/entity/{entity_id}/deprecate")
+    def deprecate(db: Database, user: User, entity_id: int, reason: Note = "", back: Back = "entity"):
+        visible(db, user, "entity", entity_id)
+        handover.deprecate(db, entity_id, reason.strip())
+        return back_to(back, entity_id)
+
+    @app.post("/entity/{entity_id}/restore")
+    def restore(db: Database, user: User, entity_id: int, back: Back = "entity"):
+        visible(db, user, "entity", entity_id)
+        handover.restore(db, entity_id)
+        return back_to(back, entity_id)
 
     @app.post("/entity/{entity_id}/page")
     def write_page(db: Database, user: User, entity_id: int):

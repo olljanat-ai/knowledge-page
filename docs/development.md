@@ -75,6 +75,7 @@ The paths and addresses in `knowledge.toml` differ there: see the comment in `co
 | `llm.py`, `assistant.py` | LLM calls, and the prompts for answers and pages |
 | `web.py`, `templates/`, `static/` | The web page, without JavaScript |
 | `graph.py` | The map, drawn as SVG |
+| `handover.py` | Topics that depend on one person, references and deprecated topics |
 | `mcp_server.py`, `api_keys.py` | The MCP tools, and MCP with API keys |
 | `microsoft.py`, `users.py` | Entra sign-in, and password logins |
 

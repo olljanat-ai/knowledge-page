@@ -137,6 +137,27 @@ can block app registration or consent. Ask before you copy work chats to a lapto
 Old `.doc`, `.ppt` and OpenDocument files are not read. Convert them first:
 `soffice --headless --convert-to docx *.doc`.
 
+## Hand over what you know
+
+The *Handover* page lists the topics that depend on you: you are in more documents about
+them than anybody else. Say who you are at the top of `knowledge.toml`:
+
+```toml
+me = ["Ann Lee", "ann@example.com"]
+```
+
+For each topic, do one of these, on that page or on the topic's own page:
+
+- **Write down what is missing**, as a text file in a folder that is synced.
+- **Refer to documentation** that exists in another system: a web address, or any place such
+  as a network path. Only the reference is stored, the tool does not open it. Search,
+  answers and MCP then tell people where to look.
+- **Mark it as deprecated**, with the reason or what replaced it. Its documents stay as
+  background, and answers say that it is no longer in use.
+
+The list counts who sent, received or is named in a document. It cannot see who really knows
+a topic, and files without names in them count for nobody.
+
 ## Use it from other AI tools
 
 For a team server, see [docs/team-server.md](docs/team-server.md). On your own machine, `kp mcp` is a read-only [MCP](https://modelcontextprotocol.io) server for tools on

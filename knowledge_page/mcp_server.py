@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import assistant, knowledge, store
+from . import assistant, handover, knowledge, store
 from .config import Config
 from .llm import Client
 
@@ -80,6 +80,7 @@ def create_server(
         """Look up a person, project, organization or topic by name or email address.
 
         Returns its page, other names, related entities and newest documents, once per space.
+        Also where it is documented in other systems, and whether it is deprecated: no longer in use.
         """
         with database() as (db, visible):
             found = [(space, knowledge.find(db, space, name)) for space in visible]
@@ -94,6 +95,14 @@ def create_server(
                         "space": space,
                         "aliases": [row["key"] for row in knowledge.aliases(db, entity_id)],
                         "related": [row["name"] for row in knowledge.related(db, entity_id)],
+                        "deprecated": next(
+                            (row["reason"] or "yes" for row in handover.deprecated(db, [space]) if row["id"] == entity_id),
+                            None,
+                        ),
+                        "documented_in": [
+                            {"location": item["location"], "note": item["note"]}
+                            for item in handover.references(db, [space], entity_id)
+                        ],
                         "documents": [brief(row) for row in knowledge.documents(db, entity_id, 20)],
                     }
                 )

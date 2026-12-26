@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_parts.html" import icon, topic_actions, where %}
+{% block title %}Handover{% endblock %}
+{% block main %}
+<h1>Handover</h1>
+{% if not me %}
+<p>Tell the tool who you are, and it lists the topics that depend on you. Add your names and mail addresses to the top of <code>knowledge.toml</code>, and restart:</p>
+<pre><code>me = ["Ann Lee", "ann@example.com"]</code></pre>
+{% elif open %}
+<p>You are in more documents about these topics than anybody else. For each one, write down what is missing, refer to documentation that exists already, or mark it as deprecated.</p>
+{% else %}
+<p>No open topics. {% if not (references or deprecated) %}Topics appear here when you are in at least two documents about them, and in more than anybody else.{% endif %}</p>
+{% endif %}
+{% set done = documented + deprecated | length %}
+{% if done %}
+<p class="done"><progress value="{{ done }}" max="{{ done + open | length }}" aria-hidden="true"></progress> {{ done }} of {{ done + open | length }}{{ "+" if open | length == shown }} topics handled</p>
+{% endif %}
+{% for topic in open %}
+<article class="topic {{ topic.kind }}">
+  <span class="dot">{{ icon(topic.kind) }}</span>
+  <div>
+    <h2><a href="/entity/{{ topic.id }}">{{ topic.name }}</a></h2>
+    <p>{% if topic.other %}You are in {{ topic.mine }} documents, next is <a href="/entity/{{ topic.other.id }}">{{ topic.other.name }}</a> with {{ topic.other.count }}.{% else %}You are the only person, in {{ topic.mine }} documents.{% endif %}
+      {% if topic.written %}Written about in {{ topic.written }} file{{ "s" if topic.written != 1 }}.{% else %}<strong>Only in messages, nothing is written down.</strong>{% endif %}
+      <br><small>{{ topic.kind | capitalize }} · {{ topic.space }}{% if topic.first %} · {{ topic.first }}{% if topic.last != topic.first %} to {{ topic.last }}{% endif %}{% endif %}</small></p>
+    {{ topic_actions(topic, "handover") }}
+  </div>
+</article>
+{% endfor %}
+{% if references %}
+<h2>Documented elsewhere</h2>
+<ul class="docs">
+  {% for item in references %}
+  <li>{{ icon("link") }}<div><a href="/entity/{{ item.entity_id }}">{{ item.name }}</a>
+    <p>{{ where(item.location) }}{% if item.note %} · {{ item.note }}{% endif %}</p>
+    <form method="post" action="/reference/{{ item.id }}/remove"><button class="link" aria-label="Remove the reference of {{ item.name }}">Remove</button></form></div></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if deprecated %}
+<h2>Deprecated</h2>
+<ul class="docs">
+  {% for item in deprecated %}
+  <li>{{ icon("deprecated") }}<div><a href="/entity/{{ item.id }}">{{ item.name }}</a>
+    {% if item.reason %}<p>{{ item.reason }}</p>{% endif %}
+    <form method="post" action="/entity/{{ item.id }}/restore"><input type="hidden" name="back" value="handover"><button class="link" aria-label="{{ item.name }} is in use again">In use again</button></form></div></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

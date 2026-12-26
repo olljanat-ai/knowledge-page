@@ -71,6 +71,7 @@ def draw(db: sqlite3.Connection, entities: list) -> dict | None:
     pull.add_weighted_edges_from((a, b, 1) for a, b in drawn)
     layout = nx.spring_layout(pull, k=1.6 / sqrt(len(ids)), iterations=150, seed=1)
 
+    old = {row[0] for row in db.execute("SELECT entity_id FROM deprecated")}
     most = max(count.values())
     nodes = [
         {
@@ -78,6 +79,7 @@ def draw(db: sqlite3.Connection, entities: list) -> dict | None:
             "x": WIDTH / 2 + float(layout[row["id"]][0]) * WIDTH * 0.45,
             "y": HEIGHT / 2 + float(layout[row["id"]][1]) * HEIGHT * 0.42,
             "r": round(11 + 13 * sqrt(row["count"] / most)),
+            "deprecated": row["id"] in old,
             "label": row["name"] if len(row["name"]) <= 22 else row["name"][:21] + "…",
         }
         for row in entities

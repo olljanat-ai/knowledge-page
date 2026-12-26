@@ -37,10 +37,11 @@ interrupted run continues where it stopped.
 
 | Table | Holds |
 |---|---|
-| `document` | One email, file, commit or answer: text, summary, category, space |
+| `document` | One email, file, commit, answer or reference to another system: text, summary, category, space |
 | `chunk`, `chunk_fts`, `chunk_vec` | Retrieval units with keyword and vector index |
 | `entity`, `alias` | People, projects, technologies... and every name they go by |
 | `doc_entity` | The map: which document mentions which entity |
+| `deprecated` | Entities that are no longer in use, and why |
 | `question` | Clarifications, open and answered |
 | `user`, `member` | Team logins and the spaces they may see |
 

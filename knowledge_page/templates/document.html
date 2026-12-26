@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_parts.html" import icon %}
+{% from "_parts.html" import icon, where %}
 {% block title %}{{ doc.title }}{% endblock %}
 {% block main %}
 <div class="title">
@@ -10,7 +10,9 @@
   </div>
 </div>
 <div class="columns">
-  <article class="source {{ doc.kind }}">{{ doc.text }}</article>
+  <article class="source {{ doc.kind }}">{{ doc.text }}{% if location %}
+
+{{ where(location) }}{% endif %}</article>
   <aside>
     {% if doc.summary %}<h2>Summary</h2><p>{{ doc.summary }}</p>{% endif %}
     {% if entities %}
@@ -29,8 +31,8 @@
         <button>Save</button>
       </fieldset>
     </form>
-    <h2>Where it is</h2>
-    <p class="uri">{{ doc.uri }}</p>
+    {% if not location %}<h2>Where it is</h2>
+    <p class="uri">{{ doc.uri }}</p>{% endif %}
   </aside>
 </div>
 {% endblock %}

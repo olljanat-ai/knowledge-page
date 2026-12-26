@@ -72,6 +72,7 @@ class Microsoft(Strict):
 
 class Config(Strict):
     data: Path = Path("data")
+    me: list[str] = []  # my names and mail addresses, for the handover page
     categories: list[str] = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
     llm: LLM = LLM()

@@ -1,6 +1,8 @@
 # Copy to knowledge.toml. API keys come from the environment (OPENAI_API_KEY ...).
 
 data = "data"
+# Your names and mail addresses: the handover page lists the topics that depend on you.
+# me = ["Ann Lee", "ann@example.com"]
 categories = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
 # Host names the web page is opened with. Add the public name of a team server.
 allowed_hosts = ["localhost", "127.0.0.1"]

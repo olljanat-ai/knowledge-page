@@ -116,6 +116,7 @@ def merge(db: sqlite3.Connection, keep: int, drop: int) -> None:
         "INSERT OR IGNORE INTO doc_entity SELECT doc_id, ?, by_llm FROM doc_entity WHERE entity_id = ?",
         (keep, drop),
     )
+    db.execute("UPDATE OR IGNORE deprecated SET entity_id = ? WHERE entity_id = ?", (keep, drop))
     for column, other in (("entity_a", "entity_b"), ("entity_b", "entity_a")):
         db.execute(
             f"UPDATE question SET {column} = ? WHERE {column} = ? AND {other} != ?", (keep, drop, keep)

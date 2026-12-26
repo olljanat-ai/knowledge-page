@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_parts.html" import documents, map, icon %}
+{% from "_parts.html" import documents, map, icon, topic_actions, where %}
 {% block title %}{{ entity.name }}{% endblock %}
 {% block main %}
 <div class="title {{ entity.kind }}">
@@ -9,6 +9,18 @@
     <small>{{ entity.kind | capitalize }} · {{ entity.space }}{% if aliases %} · also: {{ aliases | join(", ") }}{% endif %}</small>
   </div>
 </div>
+{% if deprecated %}
+<div class="notice">{{ icon("deprecated") }} <span><strong>Deprecated.</strong> {{ deprecated.reason }}</span>
+  <form method="post" action="/entity/{{ entity.id }}/restore"><button class="link">In use again</button></form></div>
+{% endif %}
+{% if references %}
+<h2>Documented elsewhere</h2>
+<ul class="docs">
+  {% for item in references %}<li>{{ icon("link") }}<div>{{ where(item.location) }}{% if item.note %}<p>{{ item.note }}</p>{% endif %}
+    <form method="post" action="/reference/{{ item.id }}/remove"><button class="link">Remove</button></form></div></li>{% endfor %}
+</ul>
+{% endif %}
+{% if entity.kind != "person" and not deprecated %}{{ topic_actions(entity, "entity") }}{% endif %}
 {% if drawing %}{{ map(drawing, "What " ~ entity.name ~ " is connected to", entity.id) }}{% endif %}
 <div class="columns">
   <section class="prose">

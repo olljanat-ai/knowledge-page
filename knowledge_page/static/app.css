@@ -140,6 +140,31 @@ button, select, input { margin-bottom: 0; }
 .map a:hover text, .map .current text { font-weight: 700; }
 .map a:focus-visible { outline: none; }
 
+.map .deprecated :is(circle, use) { opacity: .45; }
+.map .deprecated circle { stroke-dasharray: 3 3; stroke: var(--pico-color); }
+.map .deprecated text { fill: var(--pico-muted-color); font-style: italic; }
+
+/* Handover */
+.topic { display: flex; gap: .9rem; background: var(--card); border: 1px solid var(--line); box-shadow: none; padding: 1.1rem 1.25rem; margin-bottom: .75rem; }
+.topic > div { flex: 1; min-width: 0; }
+.topic > .dot { flex: none; width: 2rem; height: 2rem; margin: 0; }
+.topic > .dot .icon { width: 1.2rem; height: 1.2rem; }
+.topic h2 { margin: 0 0 .15rem; overflow-wrap: anywhere; }
+.topic h2 a { text-decoration: none; }
+.topic p { margin-bottom: .5rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin-bottom: .5rem; }
+.actions details { margin: 0; }
+.actions details[open] { flex-basis: 100%; }
+.actions summary { color: var(--pico-primary); width: fit-content; }
+.actions summary::after { margin-left: .4rem; }
+.actions form { max-width: 36rem; margin: .5rem 0 1rem; }
+.actions label { margin-bottom: .75rem; }
+.actions button { width: auto; }
+.done progress { width: 14rem; max-width: 100%; margin: 0 .5rem 0 0; vertical-align: middle; background: var(--line); }
+button.link { width: auto; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; text-decoration: underline; font-size: .875rem; }
+.docs form { margin: 0; }
+.notice form { margin: 0 0 0 auto; }
+
 /* Other pages */
 .source { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: .75rem; box-shadow: none; padding: 1.5rem; line-height: 1.6; align-self: start; }
 .source.commit { font-family: ui-monospace, monospace; font-size: .9rem; }
@@ -156,6 +181,8 @@ td > .dot { margin-block: -.25rem; }
 td:has(> .dot) { white-space: nowrap; }
 @media (max-width: 40rem) {
   .bar .brand { flex-basis: 100%; padding-bottom: 0; }
+  .bar .container { gap: 0 1rem; }
+  .bar a { font-size: .95rem; }
   .controls > * { flex: 1 1 40%; }
   th, td { padding-inline: .5rem; }
 }

@@ -70,6 +70,10 @@ CREATE TABLE IF NOT EXISTS doc_entity (
     PRIMARY KEY (doc_id, entity_id)
 );
 CREATE INDEX IF NOT EXISTS doc_entity_entity ON doc_entity (entity_id);
+CREATE TABLE IF NOT EXISTS deprecated (
+    entity_id INTEGER PRIMARY KEY REFERENCES entity ON DELETE CASCADE,
+    reason TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS question (
     id INTEGER PRIMARY KEY,
     space TEXT NOT NULL,
@@ -176,7 +180,8 @@ def delete(db: sqlite3.Connection, doc_ids: list[int]) -> None:
         for entity_id in entity_ids:
             db.execute("UPDATE entity SET page = '' WHERE id = ?", (entity_id,))
             db.execute(
-                "DELETE FROM entity WHERE id = ? AND id NOT IN (SELECT entity_id FROM doc_entity)",
+                """DELETE FROM entity WHERE id = ? AND id NOT IN (SELECT entity_id FROM doc_entity)
+                    AND id NOT IN (SELECT entity_id FROM deprecated)""",
                 (entity_id,),
             )
 
