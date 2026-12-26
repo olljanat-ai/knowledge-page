@@ -1,0 +1,36 @@
+# Copy to knowledge.toml. API keys come from the environment (OPENAI_API_KEY ...).
+
+data = "data"
+categories = ["Work", "Finance", "Health", "Home", "Travel", "Learning", "Other"]
+# Host names the web page is opened with. Add the public name of a team server.
+allowed_hosts = ["localhost", "127.0.0.1"]
+
+# Any LiteLLM model and its options: https://docs.litellm.ai/docs/providers
+[llm]
+concurrency = 1 # documents analysed in parallel
+chat = { model = "ollama_chat/llama3.1", api_base = "http://localhost:11434" }
+embedding = { model = "ollama/nomic-embed-text", api_base = "http://localhost:11434" }
+
+# vLLM, LM Studio, llama.cpp or any other OpenAI-compatible server:
+# chat = { model = "openai/my-model", api_base = "http://gpu-server:8000/v1", api_key = "none" }
+
+# type = "email":     .mbox, .eml, .msg, .pst or a folder of them, Maildir, Thunderbird profile
+# type = "documents": a file or a folder
+# type = "git":       a repository, or a folder of repositories
+# space decides who can see it when the instance has users.
+
+[[source]]
+type = "email"
+path = "/home/me/mail-archive"
+space = "personal"
+
+[[source]]
+type = "documents"
+path = "/home/me/Documents"
+space = "personal"
+
+[[source]]
+type = "git"
+path = "/home/me/src"
+space = "work"
+author = "me@example.com" # leave out to index everyone's commits

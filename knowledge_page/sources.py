@@ -1,0 +1,255 @@
+"""Readers that turn emails, documents and Git commits into Doc objects.
+
+A source yields units: (key, stamp, read). A unit is read again only when its
+stamp changes; read() is given the stamp of the previous run.
+"""
+
+import email
+import email.policy
+import hashlib
+import io
+import logging
+import mailbox
+import subprocess
+import tempfile
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from email.message import EmailMessage
+from email.utils import getaddresses, parsedate_to_datetime
+from functools import cache
+from pathlib import Path
+
+import git
+from markitdown import MarkItDown, StreamInfo
+
+from .config import Source
+from .store import Doc
+
+log = logging.getLogger(__name__)
+
+Unit = tuple[str, str, Callable[[str | None], Iterator[Doc]]]
+
+# Allowlist, because MarkItDown sends audio files to an online speech service.
+DOCUMENT_TYPES = {
+    ".pdf", ".docx", ".pptx", ".xlsx", ".xls", ".html", ".htm", ".csv", ".epub",
+    ".md", ".txt", ".rst", ".org", ".msg",
+}  # fmt: skip
+PLAIN_TYPES = {".md", ".txt", ".rst", ".org"}
+MAX_BYTES = 50_000_000
+
+
+@cache
+def converter() -> MarkItDown:
+    return MarkItDown(enable_plugins=False)
+
+
+def to_text(data: bytes, suffix: str) -> str:
+    if suffix in PLAIN_TYPES:
+        return data.decode("utf-8", "replace")
+    info = StreamInfo(extension=suffix)
+    return converter().convert_stream(io.BytesIO(data), stream_info=info).markdown
+
+
+def files(root: Path) -> Iterator[Path]:
+    if not root.exists():
+        raise FileNotFoundError(root)
+    if root.is_file():
+        yield root
+        return
+    for folder, folders, names in root.walk():
+        folders[:] = sorted(name for name in folders if not name.startswith("."))
+        for name in sorted(names):
+            if not name.startswith(".") and (folder / name).is_file():
+                yield folder / name
+
+
+def stamp(path: Path) -> str:
+    stat = path.stat()
+    return f"{stat.st_mtime_ns}-{stat.st_size}"
+
+
+def iso(when: datetime) -> str:
+    return (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(UTC).isoformat()
+
+
+# Documents
+
+
+def read_document(path: Path) -> Iterator[Doc]:
+    date = iso(datetime.fromtimestamp(path.stat().st_mtime, UTC))
+    text = to_text(path.read_bytes(), path.suffix.lower())
+    yield Doc(str(path), "document", path.name, text, date)
+
+
+def document_units(source: Source) -> Iterator[Unit]:
+    for path in files(source.path):
+        if path.suffix.lower() not in DOCUMENT_TYPES:
+            continue
+        if path.stat().st_size > MAX_BYTES:
+            log.warning("Skipped %s: larger than %d MB", path, MAX_BYTES // 1_000_000)
+            continue
+        yield str(path), stamp(path), lambda _, path=path: read_document(path)
+
+
+# Email
+
+
+def part_text(part: EmailMessage) -> str:
+    try:
+        text = part.get_content()
+    except LookupError:  # unknown charset
+        text = part.get_payload(decode=True).decode("latin-1")
+    return to_text(text.encode("utf-8", "replace"), ".html") if "html" in part.get_content_type() else text
+
+
+def attachment_text(part: EmailMessage) -> str:
+    name = part.get_filename() or ""
+    suffix = Path(name).suffix.lower()
+    data = part.get_payload(decode=True)
+    if suffix not in DOCUMENT_TYPES or not data or len(data) > MAX_BYTES:
+        return f"Attachment: {name}" if name else ""
+    try:
+        return f"Attachment: {name}\n{to_text(data, suffix)}"
+    except Exception as error:
+        log.warning("Unreadable attachment %s: %s", name, error)
+        return f"Attachment: {name}"
+
+
+def parse_message(raw: bytes) -> Doc:
+    message = email.message_from_bytes(raw, policy=email.policy.default)
+
+    def header(name: str) -> str:
+        try:
+            return str(message.get(name) or "")
+        except Exception:  # the standard parser raises on some malformed headers
+            return ""
+
+    try:
+        date = iso(parsedate_to_datetime(header("Date")))
+    except (ValueError, OverflowError):
+        date = None
+    message_id = header("Message-ID").strip() or hashlib.sha256(raw).hexdigest()
+    body = message.get_body(("plain", "html"))
+    shown = [f"{name}: {header(name)}" for name in ("From", "To", "Cc", "Date") if header(name)]
+    parts = ["\n".join(shown), part_text(body) if body else ""]
+    parts += [attachment_text(part) for part in message.iter_attachments()]
+    return Doc(
+        uri=f"mid:{message_id}",
+        kind="email",
+        title=header("Subject"),
+        text="\n\n".join(part for part in parts if part),
+        date=date,
+        people=[
+            person
+            for person in getaddresses([header(name) for name in ("From", "To", "Cc")])
+            if any(person)
+        ],
+    )
+
+
+def parse_or_skip(raw: bytes, origin: Path) -> Iterator[Doc]:
+    try:
+        doc = parse_message(raw)
+    except Exception as error:
+        log.warning("Skipped an unreadable message in %s: %s", origin, error)
+        return
+    yield doc
+
+
+def read_mbox(path: Path) -> Iterator[Doc]:
+    box = mailbox.mbox(path, create=False)
+    try:
+        for key in box.iterkeys():
+            yield from parse_or_skip(box.get_bytes(key), path)
+    finally:
+        box.close()
+
+
+def read_pst(path: Path) -> Iterator[Doc]:
+    with tempfile.TemporaryDirectory() as folder:
+        command = ["readpst", "-q", "-e", "-t", "e", "-o", folder, str(path.resolve())]
+        subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+        for file in files(Path(folder)):
+            yield from parse_or_skip(file.read_bytes(), path)
+
+
+def read_message(path: Path) -> Iterator[Doc]:
+    yield from parse_or_skip(path.read_bytes(), path)
+
+
+def is_mbox(path: Path) -> bool:
+    with path.open("rb") as file:
+        return file.read(5) == b"From "
+
+
+def email_units(source: Source) -> Iterator[Unit]:
+    for path in files(source.path):
+        suffix = path.suffix.lower()
+        if suffix == ".pst":
+            read = read_pst
+        elif suffix == ".msg":
+            read = read_document
+        elif suffix == ".eml" or path.parent.name in ("cur", "new"):  # Maildir
+            read = read_message
+        elif is_mbox(path):  # Thunderbird's mbox files have no suffix
+            read = read_mbox
+        else:
+            continue
+        yield str(path), stamp(path), lambda _, path=path, read=read: read(path)
+
+
+# Git
+
+
+def read_commits(folder: Path, author: str, previous: str | None) -> Iterator[Doc]:
+    with git.Repo(folder) as repo:
+        revisions = "HEAD"
+        if previous:
+            try:
+                repo.git.cat_file("-e", previous)
+                revisions = f"{previous}..HEAD"
+            except git.GitCommandError:
+                pass  # the commit is gone after a history rewrite: read it all again
+        options = {"author": author, "fixed_strings": True, "regexp_ignore_case": True}
+        for commit in repo.iter_commits(revisions, **(options if author else {})):
+            message = commit.message
+            if isinstance(message, bytes):
+                message = message.decode("utf-8", "replace")
+            people = [(commit.author.name or "", commit.author.email or "")]
+            changed = "\n".join(str(name) for name in commit.stats.files)
+            yield Doc(
+                uri=f"git:{folder.name}:{commit.hexsha}",
+                kind="commit",
+                title=f"{folder.name}: {message.partition('\n')[0]}",
+                text=f"Repository: {folder.name}\nCommit: {commit.hexsha}\n"
+                f"Author: {commit.author.name} <{commit.author.email}>\n\n"
+                f"{message}\n\nChanged files:\n{changed}",
+                date=iso(commit.committed_datetime),
+                people=people,
+            )
+
+
+def repositories(root: Path) -> Iterator[Path]:
+    if not root.exists():
+        raise FileNotFoundError(root)
+    for folder, folders, names in root.walk():
+        # .git is a file in worktrees and submodules; a bare repository has none.
+        if ".git" in folders or ".git" in names or ("HEAD" in names and "objects" in folders):
+            yield folder
+            folders.clear()
+        folders[:] = sorted(name for name in folders if not name.startswith("."))
+
+
+def git_units(source: Source) -> Iterator[Unit]:
+    for folder in repositories(source.path):
+        with git.Repo(folder) as repo:
+            if not repo.head.is_valid():
+                continue
+            head = repo.head.commit.hexsha
+        read = lambda previous, folder=folder: read_commits(folder, source.author, previous)  # noqa: E731
+        yield f"{folder}|{source.author}", head, read
+
+
+def units(source: Source) -> Iterator[Unit]:
+    readers = {"email": email_units, "documents": document_units, "git": git_units}
+    return readers[source.type](source)
